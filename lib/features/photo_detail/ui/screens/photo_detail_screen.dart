@@ -13,8 +13,9 @@ import 'package:memorylens/theme/app_theme.dart';
 
 /// A photo in large with its AI analysis and the data found in it (HU-28).
 /// Opened from Recuerdos or the chat with the id of the photo. «Hecho» saves
-/// the corrections and opens the home (HU-30). Needs a PhotoDetailBloc above
-/// it.
+/// the corrections (HU-30) and goes back to the screen it came from, so the
+/// chat stays in the same conversation and place (HU-22, CA7). Needs a
+/// PhotoDetailBloc above it.
 class PhotoDetailScreen extends StatelessWidget {
   final String photoId;
 
@@ -28,7 +29,7 @@ class PhotoDetailScreen extends StatelessWidget {
         listenWhen: (previous, current) =>
             previous.saveStatus != current.saveStatus &&
             current.saveStatus == PhotoSaveStatus.saved,
-        listener: (context, _) => _openHome(context),
+        listener: (context, _) => _goBack(context),
         builder: (context, state) {
           switch (state.status) {
             case PhotoDetailStatus.loading:
@@ -61,16 +62,15 @@ class PhotoDetailScreen extends StatelessWidget {
     );
   }
 
-  /// Back to Recuerdos, which may be under the chat. If it is not in the
-  /// stack at all, it replaces whatever is first.
-  static void _openHome(BuildContext context) {
+  /// Back to the screen it came from, Recuerdos or the chat. Opened as the
+  /// only screen, it opens Recuerdos instead of leaving the app.
+  static void _goBack(BuildContext context) {
     final navigator = Navigator.of(context);
-    var home = false;
-    navigator.popUntil((route) {
-      home = route.settings.name == homeRoute;
-      return home || route.isFirst;
-    });
-    if (!home) navigator.pushReplacementNamed(homeRoute);
+    if (navigator.canPop()) {
+      navigator.pop();
+    } else {
+      navigator.pushReplacementNamed(homeRoute);
+    }
   }
 
   static const homeRoute = '/recuerdos';
