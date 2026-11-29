@@ -266,12 +266,22 @@ function limpiar(fotos: unknown, ids: string[]): Descripcion[] {
       id: f.id,
       titulo: f.titulo.trim().slice(0, 60),
       categoria: f.categoria,
-      etiquetas: f.etiquetas.filter((e: unknown) => typeof e === "string" && e.trim()),
+      etiquetas: limpiarEtiquetas(f.etiquetas),
       descripcion: f.descripcion.trim(),
       factura: f.categoria === "Factura" ? limpiarFactura(f.factura) : undefined,
     });
   }
   return validos;
+}
+
+/**
+ * Las etiquetas como las guarda la app: sin espacios en los extremos y con uno solo entre
+ * palabras, así se pueden editar y quitar después (HU-17, HU-18).
+ */
+export function limpiarEtiquetas(etiquetas: unknown[]): string[] {
+  return etiquetas
+    .filter((e): e is string => typeof e === "string" && e.trim() !== "")
+    .map((e) => e.trim().replace(/\s+/g, " "));
 }
 
 /**

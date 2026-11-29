@@ -495,6 +495,38 @@ void main() {
       expect(field.focusNode!.hasFocus, isTrue);
     });
 
+    testWidgets('«+» and sending wait while the answer is being saved', (
+      tester,
+    ) async {
+      chat.answerSaveGate = Completer<void>();
+      await openChat(tester);
+      await ask(tester, 'perros');
+      await tester.pump();
+
+      expect(inBubble('No encontré fotos que coincidan'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.add))
+            .onPressed,
+        isNull,
+      );
+      await tester.enterText(find.byKey(ChatInputBar.fieldKey), 'gatos');
+      await tester.pump();
+      expect(sendButton(tester).onPressed, isNull);
+
+      chat.answerSaveGate!.complete();
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.add))
+            .onPressed,
+        isNotNull,
+      );
+      // What was typed meanwhile is still there and can be sent.
+      expect(fieldText(tester), 'gatos');
+      expect(sendButton(tester).onPressed, isNotNull);
+    });
+
     testWidgets('«+» waits while the assistant answers', (tester) async {
       search.gate = Completer<void>();
       await openChat(tester);

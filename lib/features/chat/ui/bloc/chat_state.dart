@@ -26,6 +26,11 @@ class ChatState {
   /// sent (HU-20, CA5, CA7, CA8).
   final bool thinking;
 
+  /// A message is on its way to the account. Like [thinking], nothing else
+  /// can be sent and the conversation cannot change until it is saved, so
+  /// the messages keep their order and their conversation.
+  final bool saving;
+
   /// The message that could not be saved yet, kept to try again (HU-25, CA4).
   final ChatMessage? pendingSave;
   final String? saveError;
@@ -53,6 +58,7 @@ class ChatState {
     this.messages = const [],
     this.conversations = const [],
     this.thinking = false,
+    this.saving = false,
     this.pendingSave,
     this.saveError,
     this.answerError,
@@ -62,10 +68,16 @@ class ChatState {
   });
 
   /// The conversation can change only when no answer is on its way and no
-  /// message waits to be saved, so nothing is left behind.
+  /// message is being saved or waits to be saved, so nothing is left behind.
   bool get canSwitchConversation {
-    return status == ChatStatus.ready && !thinking && pendingSave == null;
+    return status == ChatStatus.ready &&
+        !thinking &&
+        !saving &&
+        pendingSave == null;
   }
+
+  /// A new question can go only when nothing else is on its way.
+  bool get canSend => canSwitchConversation;
 
   /// The pending message, its error and the search error are carried over
   /// unless given, and given as null they are cleared.
@@ -74,6 +86,7 @@ class ChatState {
     List<ChatMessage>? messages,
     List<Conversation>? conversations,
     bool? thinking,
+    bool? saving,
     Object? pendingSave = _keep,
     Object? saveError = _keep,
     Object? answerError = _keep,
@@ -86,6 +99,7 @@ class ChatState {
       messages: messages ?? this.messages,
       conversations: conversations ?? this.conversations,
       thinking: thinking ?? this.thinking,
+      saving: saving ?? this.saving,
       pendingSave: identical(pendingSave, _keep)
           ? this.pendingSave
           : pendingSave as ChatMessage?,
@@ -106,7 +120,7 @@ class ChatState {
   @override
   String toString() {
     return 'ChatState(status: ${status.name}, conversation: $conversation, '
-        'messages: ${messages.length}, thinking: $thinking, '
+        'messages: ${messages.length}, thinking: $thinking, saving: $saving, '
         'pendingSave: $pendingSave, saveError: $saveError, '
         'answerError: $answerError, error: $errorMessage, '
         'listError: $listError, deleteError: $deleteError)';

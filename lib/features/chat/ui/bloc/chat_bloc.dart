@@ -97,13 +97,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   ) async {
     final text = event.text.trim();
     // Nothing is sent empty (CA3), while another answer is on its way (CA5),
-    // or while a message waits to be saved, so the order is kept.
-    if (text.isEmpty ||
-        state.status != ChatStatus.ready ||
-        state.thinking ||
-        state.pendingSave != null) {
-      return;
-    }
+    // or while a message is being saved or waits to be saved, so the order
+    // is kept.
+    if (text.isEmpty || !state.canSend) return;
     final question = ChatMessage.question(text);
     emit(
       state.copyWith(
@@ -121,7 +117,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     Emitter<ChatState> emit,
   ) async {
     final pending = state.pendingSave;
-    if (pending == null || state.thinking) return;
+    if (pending == null || state.thinking || state.saving) return;
     emit(state.copyWith(thinking: pending.isUser, pendingSave: null));
     if (!await _persist(pending, emit)) return;
     // The question was not answered yet if it could not even be saved.
@@ -236,30 +232,49 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
       return;
     }
+    // Shown already saving, so nothing else can be sent in between.
     emit(
-      state.copyWith(messages: [...state.messages, answer], thinking: false),
+      state.copyWith(
+        messages: [...state.messages, answer],
+        thinking: false,
+        saving: true,
+      ),
     );
     await _persist(answer, emit);
   }
 
   /// Saves a message of the open conversation. When it fails the message is
   /// kept to try again and the person is told (HU-25, CA4).
+  ///
+  /// While it saves, [ChatState.saving] keeps the person from sending another
+  /// question or changing the conversation, so the message lands in the
+  /// conversation it belongs to and in its order.
   Future<bool> _persist(ChatMessage message, Emitter<ChatState> emit) async {
+    final conversationId = state.conversation.id;
+    emit(state.copyWith(saving: true));
     try {
-      await _saveMessage(state.conversation.id, message);
+      await _saveMessage(conversationId, message);
     } catch (e, stack) {
       if (e is! AppException || e.technical) addError(e, stack);
       emit(
         state.copyWith(
           thinking: false,
+          saving: false,
           pendingSave: message,
           saveError: AppException.messageFor(e),
         ),
       );
       return false;
     }
+    // Nothing can open another conversation meanwhile, but if it ever did,
+    // the one on screen is not the one that was saved.
+    if (state.conversation.id != conversationId) {
+      emit(state.copyWith(saving: false));
+      return true;
+    }
     emit(
       state.copyWith(
+        saving: false,
         conversation: _afterSaving(message),
         conversations: _withOpenFirst(message),
         pendingSave: null,
