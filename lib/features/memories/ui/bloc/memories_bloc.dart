@@ -15,6 +15,7 @@ import 'package:memorylens/features/memories/domain/usecases/count_photos_usecas
 import 'package:memorylens/features/memories/domain/usecases/get_memories_usecase.dart';
 import 'package:memorylens/features/photo_analysis/domain/usecases/has_pending_analysis_usecase.dart';
 import 'package:memorylens/features/photo_capture/domain/usecases/sync_captured_photos_usecase.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/count_pending_review_usecase.dart';
 import 'package:memorylens/features/memories/ui/bloc/memories_event.dart';
 import 'package:memorylens/features/memories/ui/bloc/memories_state.dart';
 import 'package:memorylens/injection_container.dart';
@@ -43,6 +44,7 @@ class MemoriesBloc extends Bloc<MemoriesEvent, MemoriesState> {
   final CountNewPhotosUseCase _countNewPhotos = sl();
   final ImportNewPhotosUseCase _importNewPhotos = sl();
   final SyncCapturedPhotosUseCase _captures = sl();
+  final CountPendingReviewUseCase _countPendingReview = sl();
   late final StreamSubscription<DateTime> _capturesSaved;
 
   /// Set while new photos are looked for, so two openings in a row do not
@@ -56,7 +58,7 @@ class MemoriesBloc extends Bloc<MemoriesEvent, MemoriesState> {
     on<GalleryConsentDeclined>(_onConsentDeclined);
     on<GallerySettingsRequested>(_onSettingsRequested);
     on<MemoriesResumed>(_onResumed);
-    on<NewPhotosNoticeDismissed>(_onNoticeDismissed);
+    on<PendingReviewRequested>(_onPendingReviewRequested);
     on<MoreMemoriesRequested>(_onMoreRequested);
     on<CapturedPhotosSaved>(_onCapturedPhotosSaved);
     _capturesSaved = _captures.saved.listen(
@@ -97,6 +99,8 @@ class MemoriesBloc extends Bloc<MemoriesEvent, MemoriesState> {
       // The photos are saved; the next opening shows them.
       if (!_isConnectionProblem(e)) addError(e, stack);
     }
+    // A photo of the camera waits for review too.
+    await _refreshPendingReview(emit);
   }
 
   Future<void> _onStarted(
@@ -130,6 +134,7 @@ class MemoriesBloc extends Bloc<MemoriesEvent, MemoriesState> {
       );
       return;
     }
+    await _refreshPendingReview(emit);
     // Photos of the camera left in the queue go up now (HU-33 CA3).
     unawaited(_captures());
     await _resumeImportIfPending(emit);
@@ -153,7 +158,7 @@ class MemoriesBloc extends Bloc<MemoriesEvent, MemoriesState> {
       emit(state.copyWith(newPhotos: found, errorMessage: state.errorMessage));
 
       final startedAt = DateTime.now();
-      final analyzed = await _importNewPhotos();
+      await _importNewPhotos();
       final count = await _countPhotos();
       // The timeline and its total follow the analysis (HU-12, CA6).
       final analyzedCount = await _countAnalyzed();
@@ -168,10 +173,11 @@ class MemoriesBloc extends Bloc<MemoriesEvent, MemoriesState> {
           analyzedCount: analyzedCount,
           timeline: timeline,
           newPhotos: 0,
-          newPhotosAnalyzed: state.newPhotosAnalyzed + analyzed,
           errorMessage: state.errorMessage,
         ),
       );
+      // The photos just analyzed wait for review (HU-14).
+      await _refreshPendingReview(emit);
     } catch (e, stack) {
       // Nothing for the person to fix: what was done is kept and the next
       // opening goes on. A lost connection is not worth reporting.
@@ -213,13 +219,30 @@ class MemoriesBloc extends Bloc<MemoriesEvent, MemoriesState> {
     }
   }
 
-  void _onNoticeDismissed(
-    NewPhotosNoticeDismissed event,
+  Future<void> _onPendingReviewRequested(
+    PendingReviewRequested event,
     Emitter<MemoriesState> emit,
   ) {
-    emit(
-      state.copyWith(newPhotosAnalyzed: 0, errorMessage: state.errorMessage),
-    );
+    return _refreshPendingReview(emit);
+  }
+
+  /// HU-14: how many analyzed photos wait for review, read from the account,
+  /// so the notice is right after a review confirmed here (CA4) or on
+  /// another device. If it cannot be read, the last count stays.
+  Future<void> _refreshPendingReview(Emitter<MemoriesState> emit) async {
+    if (state.status != MemoriesStatus.ready) return;
+    try {
+      final pending = await _countPendingReview();
+      if (emit.isDone) return;
+      emit(
+        state.copyWith(
+          pendingReview: pending,
+          errorMessage: state.errorMessage,
+        ),
+      );
+    } catch (e, stack) {
+      if (!_isConnectionProblem(e)) addError(e, stack);
+    }
   }
 
   /// An import or an analysis cut short (the app was closed in the middle of
@@ -292,6 +315,8 @@ class MemoriesBloc extends Bloc<MemoriesEvent, MemoriesState> {
     unawaited(_captures());
     if (state.access != GalleryAccess.blocked) {
       if (state.access != GalleryAccess.granted) await _analyzeNewPhotos(emit);
+      // The review may have been confirmed on another device.
+      await _refreshPendingReview(emit);
       return;
     }
     try {

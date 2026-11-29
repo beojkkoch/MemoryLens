@@ -41,64 +41,70 @@ class NewPhotosProgress extends StatelessWidget {
   }
 }
 
-/// «N nuevas fotos analizadas. Revisar etiquetas» (HU-11, CA3).
+/// «N nuevas fotos analizadas. Revisar etiquetas» over the grid (HU-14).
+/// N is the photos waiting for review. The whole notice opens the review
+/// (CA3), and it has no close button: it goes away when the review is
+/// confirmed (CA4).
 class NewPhotosNotice extends StatelessWidget {
   final int count;
   final VoidCallback onReview;
-  final VoidCallback onDismiss;
 
   const NewPhotosNotice({
     super.key,
     required this.count,
     required this.onReview,
-    required this.onDismiss,
   });
 
   @override
   Widget build(BuildContext context) {
+    final text = count == 1
+        ? '1 nueva foto analizada.'
+        : '$count nuevas fotos analizadas.';
     return Semantics(
       liveRegion: true,
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        padding: const EdgeInsets.only(left: 16),
-        decoration: BoxDecoration(
+      button: true,
+      label: '$text Revisar etiquetas',
+      excludeSemantics: true,
+      onTap: onReview,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        child: Material(
           color: AppColors.secondary,
           borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          children: [
-            const Icon(
-              Icons.auto_awesome,
-              size: 18,
-              color: AppColors.secondaryForeground,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                count == 1
-                    ? '1 nueva foto analizada.'
-                    : '$count nuevas fotos analizadas.',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.secondaryForeground,
-                ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: onReview,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.auto_awesome,
+                    size: 18,
+                    color: AppColors.secondaryForeground,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      text,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.secondaryForeground,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.secondaryForeground,
+                    ),
+                    onPressed: onReview,
+                    child: const Text('Revisar etiquetas'),
+                  ),
+                ],
               ),
             ),
-            TextButton(
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.secondaryForeground,
-              ),
-              onPressed: onReview,
-              child: const Text('Revisar etiquetas'),
-            ),
-            IconButton(
-              icon: const Icon(Icons.close, size: 18),
-              color: AppColors.secondaryForeground,
-              tooltip: 'Cerrar aviso',
-              onPressed: onDismiss,
-            ),
-          ],
+          ),
         ),
       ),
     );
