@@ -19,6 +19,11 @@ import 'package:memorylens/features/chat/domain/usecases/get_conversations_useca
 import 'package:memorylens/features/chat/domain/usecases/save_chat_message_usecase.dart';
 import 'package:memorylens/features/chat/domain/usecases/start_conversation_usecase.dart';
 import 'package:memorylens/features/chat/ui/bloc/chat_bloc.dart';
+import 'package:memorylens/features/tag_review/data/repository/tag_review_repository_impl.dart';
+import 'package:memorylens/features/tag_review/data/source/supabase_tag_review_data_source.dart';
+import 'package:memorylens/features/tag_review/domain/repository/tag_review_repository.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/count_pending_review_usecase.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/get_pending_review_usecase.dart';
 import 'package:memorylens/features/auth/data/repository/auth_repository_impl.dart';
 import 'package:memorylens/features/auth/data/repository/interest_repository_impl.dart';
 import 'package:memorylens/features/auth/data/repository/profile_repository_impl.dart';
@@ -102,6 +107,7 @@ void initDependencies() {
   sl.registerLazySingleton(() => SupabasePhotoDetailDataSource());
   sl.registerLazySingleton(() => SupabaseChatDataSource());
   sl.registerLazySingleton(() => SupabasePhotoSearchDataSource());
+  sl.registerLazySingleton(() => SupabaseTagReviewDataSource());
 
   //Repositories
   sl.registerLazySingleton<AuthRepository>(() => AuthRepositoryImpl());
@@ -134,6 +140,9 @@ void initDependencies() {
   sl.registerLazySingleton<PhotoSearchRepository>(
     () => PhotoSearchRepositoryImpl(),
   );
+  sl.registerLazySingleton<TagReviewRepository>(
+    () => TagReviewRepositoryImpl(),
+  );
 
   //Use cases
   sl.registerLazySingleton(() => GetInterestsUseCase());
@@ -165,6 +174,8 @@ void initDependencies() {
   sl.registerLazySingleton(() => SaveChatMessageUseCase());
   sl.registerLazySingleton(() => AnswerQuestionUseCase());
   sl.registerLazySingleton(() => DeleteConversationUseCase());
+  sl.registerLazySingleton(() => CountPendingReviewUseCase());
+  sl.registerLazySingleton(() => GetPendingReviewUseCase());
 
   //Observers
   sl.registerLazySingleton(() => ScreenTracker());
