@@ -80,6 +80,12 @@ class _MemoriesScreenState extends State<MemoriesScreen>
             appBar: MemoryLensAppBar(
               title: 'Recuerdos',
               actions: [
+                // Temporary entry point: HU-13 moves it to a floating button.
+                IconButton(
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  tooltip: 'Abrir cámara',
+                  onPressed: () => Navigator.pushNamed(context, '/camara'),
+                ),
                 IconButton(
                   icon: const Icon(Icons.person_outline),
                   tooltip: 'Mi perfil',
