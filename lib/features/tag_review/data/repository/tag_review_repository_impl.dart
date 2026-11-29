@@ -15,4 +15,9 @@ class TagReviewRepositoryImpl implements TagReviewRepository {
   Future<List<ReviewPhoto>> pending({required int offset, required int limit}) {
     return _dataSource.pending(offset: offset, limit: limit);
   }
+
+  @override
+  Future<String> renameTag(String photoId, String from, String to) {
+    return _dataSource.renameTag(photoId, from, to);
+  }
 }

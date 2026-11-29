@@ -1,4 +1,5 @@
 import 'package:memorylens/features/error_handling/data/mapper/exception_mapper.dart';
+import 'package:memorylens/features/error_handling/domain/entities/app_exception.dart';
 import 'package:memorylens/features/photo_analysis/domain/entities/invoice_details.dart';
 import 'package:memorylens/features/tag_review/domain/entities/review_photo.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -59,6 +60,40 @@ class SupabaseTagReviewDataSource {
     } catch (e, stack) {
       Error.throwWithStackTrace(ExceptionMapper.map(e), stack);
     }
+  }
+
+  /// cambiar_etiqueta_foto checks the tag again and replaces it only on this
+  /// photo, since the catalog of tags is shared (HU-17).
+  Future<String> renameTag(String photoId, String from, String to) async {
+    try {
+      final saved = await _client.rpc(
+        'cambiar_etiqueta_foto',
+        params: paramsFor(photoId, from, to),
+      );
+      return saved as String;
+    } on PostgrestException catch (e, stack) {
+      // Another device may have added the same tag meanwhile.
+      if (e.code == _uniqueViolation) {
+        Error.throwWithStackTrace(
+          AppException(ReviewPhoto.duplicateTagMessage, cause: e),
+          stack,
+        );
+      }
+      Error.throwWithStackTrace(ExceptionMapper.map(e), stack);
+    } catch (e, stack) {
+      Error.throwWithStackTrace(ExceptionMapper.map(e), stack);
+    }
+  }
+
+  /// Postgres code for a repeated value.
+  static const _uniqueViolation = '23505';
+
+  static Map<String, dynamic> paramsFor(
+    String photoId,
+    String from,
+    String to,
+  ) {
+    return {'p_foto_id': photoId, 'p_anterior': from, 'p_nueva': to};
   }
 
   /// Signs every thumbnail of a page in one call. A file that cannot be
