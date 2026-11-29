@@ -166,6 +166,37 @@ export async function embeddings(
   return items.map((_, i) => ({ imagen: vectores[2 * i], texto: vectores[2 * i + 1] }));
 }
 
+/**
+ * Embeddings de textos sueltos, en el mismo espacio que los de las fotos (HU-21). La búsqueda
+ * manda la pregunta y los textos de las fotos que quedaron viejos en una sola llamada.
+ */
+export async function embeddingsDeTextos(textos: string[]): Promise<number[][]> {
+  const requests = textos.map((texto) => ({
+    model: `models/${EMBEDDING_MODEL}`,
+    content: { parts: [{ text: texto }] },
+    outputDimensionality: EMBEDDING_DIMENSIONS,
+  }));
+  const respuesta = await llamar(`${API}/${EMBEDDING_MODEL}:batchEmbedContents`, { requests });
+  const vectores: number[][] = (respuesta.embeddings ?? []).map(
+    (e: { values: number[] }) => e.values,
+  );
+  if (
+    vectores.length !== textos.length ||
+    vectores.some((v) => v?.length !== EMBEDDING_DIMENSIONS)
+  ) {
+    throw new GeminiFallo("Los embeddings no llegaron completos");
+  }
+  return vectores;
+}
+
+/**
+ * La pregunta con el formato que recomienda Google para buscar entre documentos escritos como
+ * los de textoParaBuscar.
+ */
+export function textoDePregunta(pregunta: string): string {
+  return `task: search result | query: ${pregunta.trim().replace(/\s+/g, " ")}`;
+}
+
 /** El texto que representa a la foto en la búsqueda, con el formato que recomienda Google. */
 export function textoParaBuscar(d: Descripcion): string {
   const f = d.factura;
