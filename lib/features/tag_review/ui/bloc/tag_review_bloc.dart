@@ -2,24 +2,42 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:memorylens/features/error_handling/domain/entities/app_exception.dart';
 import 'package:memorylens/features/tag_review/domain/entities/review_list.dart';
 import 'package:memorylens/features/tag_review/domain/entities/review_photo.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/add_tag_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/count_pending_review_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/get_pending_review_usecase.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/remove_tag_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/rename_tag_usecase.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_event.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_state.dart';
 import 'package:memorylens/injection_container.dart';
 
 /// Loads the photos the AI just analyzed with their tags, for the person to
-/// check them (HU-16).
+/// check them (HU-16), and corrects, adds and removes their tags (HU-17,
+/// HU-18).
+///
+/// Every change of a tag shows right away and then is saved in the account.
+/// The saves go one after the other, in the order the person made them, so
+/// a quick «Deshacer» never reaches the account before the removal it undoes.
 class TagReviewBloc extends Bloc<TagReviewEvent, TagReviewState> {
+  static const saveErrorMessage = 'No pudimos guardar la etiqueta';
+  static const removeErrorMessage = 'No pudimos eliminar la etiqueta';
+
   final CountPendingReviewUseCase _countPending = sl();
   final GetPendingReviewUseCase _getPending = sl();
   final RenameTagUseCase _renameTag = sl();
+  final AddTagUseCase _addTag = sl();
+  final RemoveTagUseCase _removeTag = sl();
+
+  /// The last save waiting or on its way. The next one starts after it.
+  Future<void> _saves = Future<void>.value();
 
   TagReviewBloc() : super(const TagReviewState()) {
     on<TagReviewStarted>(_onStarted);
     on<MoreReviewPhotosRequested>(_onMoreRequested);
     on<TagRenamed>(_onTagRenamed);
+    on<TagAdded>(_onTagAdded);
+    on<TagRemoved>(_onTagRemoved);
+    on<TagRemovalUndone>(_onRemovalUndone);
   }
 
   Future<void> _onStarted(
@@ -76,9 +94,8 @@ class TagReviewBloc extends Bloc<TagReviewEvent, TagReviewState> {
     }
   }
 
-  /// HU-17: the chip shows the new tag right away and then it is saved in
-  /// the account. If saving fails the chip goes back to the tag it had and
-  /// the person is told, with «Reintentar» when it is worth trying again.
+  /// HU-17: a corrected tag. If saving fails the chip goes back to the tag
+  /// it had.
   Future<void> _onTagRenamed(
     TagRenamed event,
     Emitter<TagReviewState> emit,
@@ -90,54 +107,188 @@ class TagReviewBloc extends Bloc<TagReviewEvent, TagReviewState> {
     try {
       tag = RenameTagUseCase.newTagFor(photo, event.from, event.text);
     } catch (e) {
-      // A rule the person can fix: nothing changes and nothing is reported.
-      emit(state.copyWith(renameFailure: _failure(event, e, canRetry: false)));
+      _tellRule(e, emit);
       return;
     }
     // An empty text, or the same tag, keeps the tag it had (CA3).
     if (tag == null) return;
 
-    emit(
-      state.copyWith(list: _withPhoto(photo.withTagRenamed(event.from, tag))),
-    );
+    _change(event.photoId, (p) => p.withTagRenamed(event.from, tag!), emit);
     try {
-      final saved = await _renameTag(photo, event.from, tag);
+      final saved = await _inOrder(() => _renameTag(photo, event.from, tag!));
       // The account may write it a bit differently.
       if (saved != null && saved != tag) {
-        _replace(event.photoId, tag, saved, emit);
+        _change(event.photoId, (p) => p.withTagRenamed(tag!, saved), emit);
       }
     } catch (e, stack) {
-      final technical = e is! AppException || e.technical;
-      if (technical && !_isConnectionProblem(e)) addError(e, stack);
-      _replace(
+      _undo(
         event.photoId,
-        tag,
-        event.from,
+        (p) => p.withTagRenamed(tag!, event.from),
+        e,
+        stack,
         emit,
-        failure: _failure(
-          TagRenamed(event.photoId, event.from, tag),
-          e,
-          canRetry: technical,
-        ),
+        message: saveErrorMessage,
+        retry: TagRenamed(event.photoId, event.from, tag),
       );
     }
   }
 
-  /// Puts back [to] in place of [from] on the photo as it is now, so a
-  /// change made meanwhile to another tag is kept.
-  void _replace(
+  /// HU-18: a new tag goes after the others (CA2).
+  Future<void> _onTagAdded(TagAdded event, Emitter<TagReviewState> emit) async {
+    final photo = _photo(event.photoId);
+    if (photo == null) return;
+
+    final String? tag;
+    try {
+      tag = AddTagUseCase.newTagFor(photo, event.text);
+    } catch (e) {
+      _tellRule(e, emit);
+      return;
+    }
+    // An empty field adds nothing.
+    if (tag == null) return;
+
+    _change(event.photoId, (p) => p.withTagAdded(tag!), emit);
+    try {
+      final saved = await _inOrder(() => _addTag(photo, tag!));
+      if (saved != null && saved != tag) {
+        _change(event.photoId, (p) => p.withTagRenamed(tag!, saved), emit);
+      }
+    } catch (e, stack) {
+      _undo(
+        event.photoId,
+        (p) => p.withTagRemoved(tag!),
+        e,
+        stack,
+        emit,
+        message: saveErrorMessage,
+        retry: TagAdded(event.photoId, tag),
+      );
+    }
+  }
+
+  /// HU-18: the chip goes away at once (CA5) and «Deshacer» can bring it
+  /// back to the same place (CA6).
+  Future<void> _onTagRemoved(
+    TagRemoved event,
+    Emitter<TagReviewState> emit,
+  ) async {
+    final photo = _photo(event.photoId);
+    final index = photo?.indexOfTag(event.tag) ?? -1;
+    if (photo == null || index < 0) return;
+    final tag = photo.tags[index];
+
+    _change(
+      event.photoId,
+      (p) => p.withTagRemoved(tag),
+      emit,
+      removed: RemovedTag(photoId: event.photoId, tag: tag, index: index),
+    );
+    try {
+      await _inOrder(() => _removeTag(event.photoId, tag));
+    } catch (e, stack) {
+      _undo(
+        event.photoId,
+        (p) => p.withTagRestored(tag, index),
+        e,
+        stack,
+        emit,
+        message: removeErrorMessage,
+        retry: TagRemoved(event.photoId, tag),
+      );
+    }
+  }
+
+  /// HU-18, CA6: the removed tag back where it was.
+  Future<void> _onRemovalUndone(
+    TagRemovalUndone event,
+    Emitter<TagReviewState> emit,
+  ) async {
+    final photo = _photo(event.photoId);
+    if (photo == null || photo.hasTag(event.tag)) return;
+    try {
+      // Another tag may have taken its room meanwhile.
+      AddTagUseCase.newTagFor(photo, event.tag);
+    } catch (e) {
+      _tellRule(e, emit);
+      return;
+    }
+
+    _change(
+      event.photoId,
+      (p) => p.withTagRestored(event.tag, event.index),
+      emit,
+    );
+    try {
+      await _inOrder(() => _addTag(photo, event.tag));
+    } catch (e, stack) {
+      _undo(
+        event.photoId,
+        (p) => p.withTagRemoved(event.tag),
+        e,
+        stack,
+        emit,
+        message: saveErrorMessage,
+        retry: TagRemovalUndone(event.photoId, event.tag, event.index),
+      );
+    }
+  }
+
+  /// Runs [save] after every save asked before it.
+  Future<T> _inOrder<T>(Future<T> Function() save) {
+    final result = _saves.then((_) => save());
+    _saves = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  /// Shows [change] on the photo as it is now, so a change made meanwhile to
+  /// another tag is kept.
+  void _change(
     String photoId,
-    String from,
-    String to,
+    ReviewPhoto Function(ReviewPhoto) change,
     Emitter<TagReviewState> emit, {
-    TagRenameFailure? failure,
+    TagChangeFailure? failure,
+    RemovedTag? removed,
   }) {
     final photo = _photo(photoId);
     if (photo == null) return;
     emit(
       state.copyWith(
-        list: _withPhoto(photo.withTagRenamed(from, to)),
-        renameFailure: failure,
+        list: _withPhoto(change(photo)),
+        tagFailure: failure,
+        removedTag: removed,
+      ),
+    );
+  }
+
+  /// A save that failed: the chips go back with [revert] and the person is
+  /// told, with «Reintentar» when it is worth trying again.
+  void _undo(
+    String photoId,
+    ReviewPhoto Function(ReviewPhoto) revert,
+    Object error,
+    StackTrace stack,
+    Emitter<TagReviewState> emit, {
+    required String message,
+    required TagReviewEvent retry,
+  }) {
+    final technical = error is! AppException || error.technical;
+    if (technical && !_isConnectionProblem(error)) addError(error, stack);
+    _change(
+      photoId,
+      revert,
+      emit,
+      failure: technical
+          ? TagChangeFailure(message: message, retry: retry)
+          : TagChangeFailure(message: AppException.messageFor(error)),
+    );
+  }
+
+  /// A rule the person can fix: nothing changes and nothing is reported.
+  void _tellRule(Object error, Emitter<TagReviewState> emit) {
+    emit(
+      state.copyWith(
+        tagFailure: TagChangeFailure(message: AppException.messageFor(error)),
       ),
     );
   }
@@ -153,22 +304,6 @@ class TagReviewBloc extends Bloc<TagReviewEvent, TagReviewState> {
           photo.id == changed.id ? changed : photo,
       ],
       hasMore: state.list.hasMore,
-    );
-  }
-
-  TagRenameFailure _failure(
-    TagRenamed event,
-    Object error, {
-    required bool canRetry,
-  }) {
-    return TagRenameFailure(
-      photoId: event.photoId,
-      from: event.from,
-      to: event.text,
-      message: canRetry
-          ? 'No pudimos guardar la etiqueta'
-          : AppException.messageFor(error),
-      canRetry: canRetry,
     );
   }
 

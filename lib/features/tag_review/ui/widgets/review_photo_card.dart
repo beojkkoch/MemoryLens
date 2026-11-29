@@ -9,11 +9,20 @@ import 'package:memorylens/theme/app_theme.dart';
 /// (HU-16, CA3). The first chip has the category and, for an invoice, its
 /// purchase type and total (CA4); it is corrected in the detail of the photo
 /// (HU-30), so only the tags after it can be edited here (HU-17).
+///
+/// Next to the title, the pencil turns on the edit mode, where each tag has
+/// an «x» to remove it, and «+» adds a new tag at the end (HU-18).
 class ReviewPhotoCard extends StatelessWidget {
   final ReviewPhoto photo;
 
   /// The tag of this photo being edited, if any.
   final String? editingTag;
+
+  /// The field of a new tag is open on this photo.
+  final bool addingTag;
+
+  /// The edit mode is on: every tag shows its «x» (HU-18, CA5).
+  final bool removing;
 
   /// The person tapped [tag] to edit it.
   final ValueChanged<String> onEditTag;
@@ -21,12 +30,30 @@ class ReviewPhotoCard extends StatelessWidget {
   /// The person left [text] in the field of [tag].
   final void Function(String tag, String text) onSubmitTag;
 
+  /// The person pressed «+».
+  final VoidCallback onAddTag;
+
+  /// The person left [text] in the field of the new tag.
+  final ValueChanged<String> onSubmitNewTag;
+
+  /// The person pressed the pencil.
+  final VoidCallback onToggleRemoving;
+
+  /// The person pressed the «x» of [tag].
+  final ValueChanged<String> onRemoveTag;
+
   const ReviewPhotoCard({
     super.key,
     required this.photo,
     required this.onEditTag,
     required this.onSubmitTag,
+    required this.onAddTag,
+    required this.onSubmitNewTag,
+    required this.onToggleRemoving,
+    required this.onRemoveTag,
     this.editingTag,
+    this.addingTag = false,
+    this.removing = false,
   });
 
   @override
@@ -48,37 +75,70 @@ class ReviewPhotoCard extends StatelessWidget {
             child: _Image(photo: photo),
           ),
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(12, 4, 4, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (title != null) ...[
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+                Row(
                   children: [
-                    if (summary != null)
-                      TagChip(label: summary, highlighted: true),
-                    for (final tag in photo.otherTags)
-                      EditableTagChip(
-                        key: ValueKey('${photo.id}/$tag'),
-                        label: tag,
-                        editing: tag == editingTag,
-                        onEdit: () => onEditTag(tag),
-                        onSubmit: (text) => onSubmitTag(tag, text),
+                    Expanded(
+                      child: Text(
+                        title ?? '',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        removing ? Icons.check : Icons.edit_outlined,
+                        size: 20,
+                      ),
+                      color: AppColors.secondaryForeground,
+                      tooltip: removing
+                          ? 'Terminar edición'
+                          : 'Editar etiquetas',
+                      onPressed: onToggleRemoving,
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.add, size: 20),
+                      color: AppColors.secondaryForeground,
+                      tooltip: 'Agregar etiqueta',
+                      onPressed: onAddTag,
+                    ),
                   ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (summary != null)
+                        TagChip(label: summary, highlighted: true),
+                      for (final tag in photo.otherTags)
+                        EditableTagChip(
+                          key: ValueKey('${photo.id}/$tag'),
+                          label: tag,
+                          editing: tag == editingTag,
+                          onEdit: () => onEditTag(tag),
+                          onSubmit: (text) => onSubmitTag(tag, text),
+                          onRemove: removing ? () => onRemoveTag(tag) : null,
+                        ),
+                      if (addingTag)
+                        EditableTagChip(
+                          key: ValueKey('${photo.id}/+'),
+                          label: '',
+                          editing: true,
+                          onEdit: () {},
+                          onSubmit: onSubmitNewTag,
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),

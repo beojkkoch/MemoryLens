@@ -8,14 +8,20 @@ import 'package:memorylens/theme/app_theme.dart';
 /// into a text field with its value (CA1); Enter or leaving the field
 /// confirms it (CA2). Whether it is the one being edited is decided above,
 /// so only one chip is edited at a time (CA5).
+///
+/// With [onRemove], the chip also has an «x» to take it off (HU-18, CA5).
+/// With an empty [label] it is the field of a new tag (HU-18, CA1).
 class EditableTagChip extends StatefulWidget {
   final String label;
   final bool editing;
   final VoidCallback onEdit;
 
   /// The text the person left in the field. Called once per edit, also when
-  /// the chip stops being edited because another one was tapped.
+  /// the chip stops being edited because another one was tapped, or leaves
+  /// the screen, so what was typed is never lost.
   final ValueChanged<String> onSubmit;
+
+  final VoidCallback? onRemove;
 
   const EditableTagChip({
     super.key,
@@ -23,6 +29,7 @@ class EditableTagChip extends StatefulWidget {
     required this.editing,
     required this.onEdit,
     required this.onSubmit,
+    this.onRemove,
   });
 
   @override
@@ -59,6 +66,8 @@ class _EditableTagChipState extends State<EditableTagChip> {
 
   @override
   void dispose() {
+    // Scrolled out of the screen, or the screen closed, while typing.
+    if (widget.editing) _submit();
     _focus.removeListener(_onFocusChange);
     _focus.dispose();
     _controller.dispose();
@@ -91,7 +100,7 @@ class _EditableTagChipState extends State<EditableTagChip> {
   @override
   Widget build(BuildContext context) {
     if (!widget.editing) {
-      return Semantics(
+      final chip = Semantics(
         button: true,
         label: 'Editar etiqueta ${widget.label}',
         onTap: widget.onEdit,
@@ -100,6 +109,32 @@ class _EditableTagChipState extends State<EditableTagChip> {
           onTap: widget.onEdit,
           child: TagChip(label: widget.label),
         ),
+      );
+      final onRemove = widget.onRemove;
+      if (onRemove == null) return chip;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          chip,
+          Semantics(
+            button: true,
+            label: 'Eliminar etiqueta ${widget.label}',
+            onTap: onRemove,
+            excludeSemantics: true,
+            child: GestureDetector(
+              onTap: onRemove,
+              behavior: HitTestBehavior.opaque,
+              child: const Padding(
+                padding: EdgeInsets.all(6),
+                child: Icon(
+                  Icons.close,
+                  size: 16,
+                  color: AppColors.secondaryForeground,
+                ),
+              ),
+            ),
+          ),
+        ],
       );
     }
     return ConstrainedBox(

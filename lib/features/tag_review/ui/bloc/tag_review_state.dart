@@ -1,32 +1,42 @@
 import 'package:memorylens/features/tag_review/domain/entities/review_list.dart';
+import 'package:memorylens/features/tag_review/ui/bloc/tag_review_event.dart';
 
 /// How the load of the review went.
 enum TagReviewStatus { loading, ready, failure }
 
-/// A tag that could not be changed (HU-17). The chip already went back to
-/// [from]; with [canRetry] the person can send [to] again without typing it.
-class TagRenameFailure {
-  final String photoId;
-  final String from;
-  final String to;
+/// A change of a tag that could not be done: a rename (HU-17), a new tag, a
+/// removal or its undo (HU-18). The chips already show how things were.
+class TagChangeFailure {
   final String message;
 
-  /// False for a rule the person has to fix, like a repeated tag.
-  final bool canRetry;
+  /// The same change again, for «Reintentar», so nothing has to be typed
+  /// twice. Null for a rule the person has to fix, like a repeated tag.
+  final TagReviewEvent? retry;
 
-  const TagRenameFailure({
+  const TagChangeFailure({required this.message, this.retry});
+
+  bool get canRetry => retry != null;
+
+  @override
+  String toString() => 'TagChangeFailure($message, retry: $retry)';
+}
+
+/// A tag the person just removed, for «Deshacer» (HU-18, CA6).
+class RemovedTag {
+  final String photoId;
+  final String tag;
+
+  /// Where it was among the tags of the photo.
+  final int index;
+
+  const RemovedTag({
     required this.photoId,
-    required this.from,
-    required this.to,
-    required this.message,
-    required this.canRetry,
+    required this.tag,
+    required this.index,
   });
 
   @override
-  String toString() {
-    return 'TagRenameFailure($photoId, $from -> $to, $message, '
-        'canRetry: $canRetry)';
-  }
+  String toString() => 'RemovedTag($photoId, $tag, $index)';
 }
 
 /// Single state of the review of the tags (HU-16).
@@ -48,7 +58,10 @@ class TagReviewState {
 
   /// Why the last change of a tag failed. It is not carried over, so every
   /// change of the state clears it after it was shown.
-  final TagRenameFailure? renameFailure;
+  final TagChangeFailure? tagFailure;
+
+  /// The tag that was just removed. Not carried over either.
+  final RemovedTag? removedTag;
 
   const TagReviewState({
     this.status = TagReviewStatus.loading,
@@ -56,13 +69,15 @@ class TagReviewState {
     this.list = ReviewList.empty,
     this.loadingMore = false,
     this.errorMessage,
-    this.renameFailure,
+    this.tagFailure,
+    this.removedTag,
   });
 
   TagReviewState copyWith({
     ReviewList? list,
     bool? loadingMore,
-    TagRenameFailure? renameFailure,
+    TagChangeFailure? tagFailure,
+    RemovedTag? removedTag,
   }) {
     return TagReviewState(
       status: status,
@@ -70,7 +85,8 @@ class TagReviewState {
       list: list ?? this.list,
       loadingMore: loadingMore ?? this.loadingMore,
       errorMessage: errorMessage,
-      renameFailure: renameFailure,
+      tagFailure: tagFailure,
+      removedTag: removedTag,
     );
   }
 
@@ -78,6 +94,6 @@ class TagReviewState {
   String toString() {
     return 'TagReviewState(status: ${status.name}, pending: $pendingCount, '
         'list: $list, loadingMore: $loadingMore, error: $errorMessage, '
-        'renameFailure: $renameFailure)';
+        'tagFailure: $tagFailure, removedTag: $removedTag)';
   }
 }

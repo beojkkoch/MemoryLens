@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'package:memorylens/components/error_retry_view.dart';
 import 'package:memorylens/components/memory_lens_app_bar.dart';
 import 'package:memorylens/components/primary_button.dart';
+import 'package:memorylens/features/tag_review/domain/entities/review_photo.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_bloc.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_event.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_state.dart';
@@ -11,13 +13,17 @@ import 'package:memorylens/features/tag_review/ui/widgets/review_photo_card.dart
 import 'package:memorylens/theme/app_theme.dart';
 
 /// «Revisar etiquetas»: the photos the AI just analyzed, each with its tags,
-/// for the person to check them (HU-16) and correct them (HU-17). Opened
+/// for the person to check them (HU-16), correct them (HU-17), add and
+/// remove them (HU-18). Opened
 /// from the notice of Recuerdos. Needs a TagReviewBloc above it.
 class TagReviewScreen extends StatefulWidget {
   static const homeRoute = '/recuerdos';
 
   /// How close to the end, in pixels, the next page is asked for.
   static const loadMoreDistance = 800.0;
+
+  /// How long «Deshacer» stays after a tag is removed (HU-18, CA6).
+  static const undoDuration = Duration(seconds: 4);
 
   const TagReviewScreen({super.key});
 
@@ -39,52 +45,134 @@ class TagReviewScreen extends StatefulWidget {
   }
 }
 
-/// The chip being edited, as (photo id, tag). Only one at a time (HU-17,
-/// CA5). It lives here, like everything the person is typing.
-typedef _EditingTag = (String photoId, String tag);
+/// The field open, as (photo id, tag): a chip being corrected (HU-17), or
+/// the new tag of that photo when the tag is null (HU-18). Only one at a
+/// time in the whole screen (HU-17, CA5). It lives here, like everything the
+/// person is typing.
+typedef _OpenField = (String photoId, String? tag);
 
 class _TagReviewScreenState extends State<TagReviewScreen> {
-  _EditingTag? _editing;
+  /// Kept, so a field that closes while the screen goes away can still hand
+  /// over what was typed.
+  late final TagReviewBloc _bloc = context.read<TagReviewBloc>();
 
-  void _edit(String photoId, String tag) {
-    setState(() => _editing = (photoId, tag));
+  _OpenField? _open;
+
+  /// The photos in edit mode, whose tags show their «x» (HU-18, CA5).
+  final Set<String> _removing = {};
+
+  void _openField(_OpenField field) {
+    setState(() => _open = field);
   }
 
-  /// Hands the text of a chip to the bloc. When another chip was tapped,
-  /// that one stays open.
-  void _submit(String photoId, String tag, String text) {
-    if (_editing == (photoId, tag)) setState(() => _editing = null);
-    context.read<TagReviewBloc>().add(TagRenamed(photoId, tag, text));
+  /// Closes [field] if it is still the one open. A field can hand over its
+  /// text while the screen is being built, for example when it scrolls out,
+  /// so then it waits for the frame to end.
+  void _closeField(_OpenField field) {
+    if (!mounted || _open != field) return;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.idle ||
+        phase == SchedulerPhase.postFrameCallbacks) {
+      setState(() => _open = null);
+      return;
+    }
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _open == field) setState(() => _open = null);
+    });
   }
 
-  /// Tells why a tag could not be changed. The chip already shows the tag it
-  /// had; «Reintentar» sends the same text again (HU-35, CA3).
-  void _showFailure(TagRenameFailure failure) {
-    final bloc = context.read<TagReviewBloc>();
+  void _send(TagReviewEvent event) {
+    if (!_bloc.isClosed) _bloc.add(event);
+  }
+
+  void _submitTag(String photoId, String tag, String text) {
+    _closeField((photoId, tag));
+    _send(TagRenamed(photoId, tag, text));
+  }
+
+  /// «+» opens the field of a new tag, unless the photo is at the limit,
+  /// which is told instead (HU-18, CA4).
+  void _addTag(ReviewPhoto photo) {
+    if (!photo.canAddTag) {
+      _showMessage(
+        const SnackBar(content: Text(ReviewPhoto.tooManyTagsMessage)),
+      );
+      return;
+    }
+    _openField((photo.id, null));
+  }
+
+  void _submitNewTag(String photoId, String text) {
+    _closeField((photoId, null));
+    _send(TagAdded(photoId, text));
+  }
+
+  void _toggleRemoving(String photoId) {
+    setState(() {
+      if (!_removing.remove(photoId)) _removing.add(photoId);
+    });
+  }
+
+  void _removeTag(String photoId, String tag) {
+    _send(TagRemoved(photoId, tag));
+  }
+
+  void _showMessage(SnackBar snackBar) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(failure.message),
-          action: failure.canRetry
-              ? SnackBarAction(
-                  label: 'Reintentar',
-                  onPressed: () => bloc.add(
-                    TagRenamed(failure.photoId, failure.from, failure.to),
-                  ),
-                )
-              : null,
+      ..showSnackBar(snackBar);
+  }
+
+  /// Tells why a tag could not be changed. The chips already show how
+  /// things were; «Reintentar» sends the same change again (HU-35, CA3).
+  void _showFailure(TagChangeFailure failure) {
+    final retry = failure.retry;
+    _showMessage(
+      SnackBar(
+        content: Text(failure.message),
+        action: retry == null
+            ? null
+            : SnackBarAction(
+                label: 'Reintentar',
+                onPressed: () => _send(retry),
+              ),
+      ),
+    );
+  }
+
+  /// «Deshacer» brings the tag back for a few seconds (HU-18, CA6).
+  void _showRemoved(RemovedTag removed) {
+    _showMessage(
+      SnackBar(
+        content: const Text('Etiqueta eliminada'),
+        duration: TagReviewScreen.undoDuration,
+        action: SnackBarAction(
+          label: 'Deshacer',
+          onPressed: () => _send(
+            TagRemovalUndone(removed.photoId, removed.tag, removed.index),
+          ),
         ),
-      );
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<TagReviewBloc, TagReviewState>(
       listenWhen: (previous, current) =>
-          current.renameFailure != null &&
-          previous.renameFailure != current.renameFailure,
-      listener: (context, state) => _showFailure(state.renameFailure!),
+          (current.tagFailure != null &&
+              previous.tagFailure != current.tagFailure) ||
+          (current.removedTag != null &&
+              previous.removedTag != current.removedTag),
+      listener: (context, state) {
+        final failure = state.tagFailure;
+        final removed = state.removedTag;
+        if (failure != null) {
+          _showFailure(failure);
+        } else if (removed != null) {
+          _showRemoved(removed);
+        }
+      },
       builder: (context, state) {
         final hasPhotos =
             state.status == TagReviewStatus.ready &&
@@ -116,28 +204,33 @@ class _TagReviewScreenState extends State<TagReviewScreen> {
         );
       case TagReviewStatus.ready:
         if (state.list.photos.isEmpty) return const _NothingToReview();
-        return _ReviewList(
-          state: state,
-          editing: _editing,
-          onEdit: _edit,
-          onSubmit: _submit,
-        );
+        return _ReviewList(state: state, cardFor: _card);
     }
+  }
+
+  Widget _card(ReviewPhoto photo) {
+    final open = _open;
+    final mine = open != null && open.$1 == photo.id;
+    return ReviewPhotoCard(
+      photo: photo,
+      editingTag: mine ? open.$2 : null,
+      addingTag: mine && open.$2 == null,
+      removing: _removing.contains(photo.id),
+      onEditTag: (tag) => _openField((photo.id, tag)),
+      onSubmitTag: (tag, text) => _submitTag(photo.id, tag, text),
+      onAddTag: () => _addTag(photo),
+      onSubmitNewTag: (text) => _submitNewTag(photo.id, text),
+      onToggleRemoving: () => _toggleRemoving(photo.id),
+      onRemoveTag: (tag) => _removeTag(photo.id, tag),
+    );
   }
 }
 
 class _ReviewList extends StatelessWidget {
   final TagReviewState state;
-  final _EditingTag? editing;
-  final void Function(String photoId, String tag) onEdit;
-  final void Function(String photoId, String tag, String text) onSubmit;
+  final Widget Function(ReviewPhoto photo) cardFor;
 
-  const _ReviewList({
-    required this.state,
-    required this.editing,
-    required this.onEdit,
-    required this.onSubmit,
-  });
+  const _ReviewList({required this.state, required this.cardFor});
 
   bool _onScroll(BuildContext context, ScrollNotification notification) {
     if (notification.metrics.extentAfter < TagReviewScreen.loadMoreDistance) {
@@ -166,16 +259,7 @@ class _ReviewList extends StatelessWidget {
               ),
             );
           }
-          final photo = photos[index - 1];
-          final editing = this.editing;
-          return ReviewPhotoCard(
-            photo: photo,
-            editingTag: editing != null && editing.$1 == photo.id
-                ? editing.$2
-                : null,
-            onEditTag: (tag) => onEdit(photo.id, tag),
-            onSubmitTag: (tag, text) => onSubmit(photo.id, tag, text),
-          );
+          return cardFor(photos[index - 1]);
         },
       ),
     );
