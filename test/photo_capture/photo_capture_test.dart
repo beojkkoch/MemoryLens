@@ -28,6 +28,8 @@ import '../gallery_access/fake_gallery_permission_repository.dart';
 import '../gallery_import/gallery_import_test_setup.dart';
 import '../memories/fake_photo_repository.dart';
 
+import '../memories/pending_review_test_setup.dart';
+
 void main() {
   late GalleryImportFakes fakes;
   final takenAt = DateTime(2026, 11, 29, 14, 30, 5);
@@ -261,6 +263,7 @@ void main() {
       sl.registerLazySingleton(() => CheckGalleryAccessUseCase());
       sl.registerLazySingleton(() => OpenGallerySettingsUseCase());
       sl.registerLazySingleton(() => CountPhotosUseCase());
+      registerPendingReviewFake();
       sl.registerLazySingleton(() => GetMemoriesUseCase());
       sl.registerLazySingleton(() => CountAnalyzedPhotosUseCase());
       bloc = MemoriesBloc();

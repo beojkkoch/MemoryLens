@@ -12,6 +12,7 @@ import 'package:memorylens/features/tag_review/domain/repository/tag_review_repo
 import 'package:memorylens/features/tag_review/domain/usecases/count_pending_review_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/get_pending_review_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/add_tag_usecase.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/confirm_review_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/remove_tag_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/rename_tag_usecase.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_bloc.dart';
@@ -51,6 +52,7 @@ void main() {
     sl.registerLazySingleton(() => RenameTagUseCase());
     sl.registerLazySingleton(() => AddTagUseCase());
     sl.registerLazySingleton(() => RemoveTagUseCase());
+    sl.registerLazySingleton(() => ConfirmReviewUseCase());
     sl.registerFactory(() => TagReviewBloc());
   });
 
@@ -405,6 +407,55 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(TagReviewScreen), findsNothing);
+      expect(find.text('Inicio'), findsOneWidget);
+    });
+
+    testWidgets('«Confirmar todo y salir» marks the photos as reviewed '
+        '(HU-19, HU-14 CA4)', (tester) async {
+      photos.photos.addAll(reviewPhotos(3));
+      await pumpReview(tester);
+
+      await tester.tap(find.text(confirmButton));
+      await tester.pumpAndSettle();
+
+      expect(photos.confirmed, 1);
+      expect(await photos.countPending(), 0);
+    });
+
+    testWidgets('the button shows it is confirming', (tester) async {
+      photos.photos.addAll(reviewPhotos(1));
+      photos.confirmGate = Completer<void>();
+      await pumpReview(tester);
+
+      await tester.tap(find.text(confirmButton));
+      await tester.pump();
+
+      expect(find.text(confirmButton), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      photos.confirmGate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Inicio'), findsOneWidget);
+    });
+
+    testWidgets('a confirmation that fails says so and stays', (tester) async {
+      photos.photos.addAll(reviewPhotos(1));
+      photos.confirmError = const AppException(
+        'No pudimos conectarnos.',
+        kind: AppErrorKind.network,
+      );
+      await pumpReview(tester);
+
+      await tester.tap(find.text(confirmButton));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No pudimos conectarnos.'), findsOneWidget);
+      expect(find.byType(TagReviewScreen), findsOneWidget);
+      expect(photos.confirmed, 0);
+
+      photos.confirmError = null;
+      await tester.tap(find.text(confirmButton));
+      await tester.pumpAndSettle();
+      expect(photos.confirmed, 1);
       expect(find.text('Inicio'), findsOneWidget);
     });
 

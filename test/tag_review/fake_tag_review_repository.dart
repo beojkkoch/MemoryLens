@@ -42,10 +42,34 @@ class FakeTagReviewRepository implements TagReviewRepository {
   /// «+tag» or «-tag».
   final List<String> saves = [];
 
+  /// When set, [countPending] answers this instead of the photos, like an
+  /// account whose pending photos come from elsewhere.
+  int Function()? pendingCount;
+
+  /// Thrown by [confirmReview] when set.
+  Object? confirmError;
+
+  /// When set, [confirmReview] waits for it.
+  Completer<void>? confirmGate;
+
+  var confirmed = 0;
+
   @override
   Future<int> countPending() async {
     if (error != null) throw error!;
-    return photos.length;
+    return pendingCount?.call() ?? photos.length;
+  }
+
+  /// Like the account: every photo waiting is reviewed, so none is pending.
+  @override
+  Future<int> confirmReview() async {
+    await confirmGate?.future;
+    if (confirmError != null) throw confirmError!;
+    confirmed++;
+    saves.add('confirmar');
+    final count = photos.length;
+    photos.clear();
+    return count;
   }
 
   @override

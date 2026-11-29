@@ -42,6 +42,7 @@ import 'package:memorylens/theme/app_theme.dart';
 import 'gallery_access/fake_gallery_permission_repository.dart';
 import 'gallery_import/gallery_import_test_setup.dart';
 import 'memories/fake_photo_repository.dart';
+import 'memories/pending_review_test_setup.dart';
 
 /// Records the sign up call instead of talking to Supabase Auth.
 class FakeAuthRepository implements AuthRepository {
@@ -156,6 +157,7 @@ void main() {
     sl.registerLazySingleton(() => CheckGalleryAccessUseCase());
     sl.registerLazySingleton(() => OpenGallerySettingsUseCase());
     sl.registerLazySingleton(() => CountPhotosUseCase());
+    registerPendingReviewFake();
     sl.registerLazySingleton(() => GetMemoriesUseCase());
     sl.registerLazySingleton(() => CountAnalyzedPhotosUseCase());
     sl.registerFactory(() => MemoriesBloc());
