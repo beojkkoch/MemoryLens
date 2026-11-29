@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:memorylens/features/chat/data/source/supabase_chat_data_source.dart';
+import 'package:memorylens/features/chat/data/repository/photo_search_repository_impl.dart';
 import 'package:memorylens/features/chat/data/source/supabase_photo_search_data_source.dart';
+import 'package:memorylens/features/chat/data/source/supabase_semantic_search_data_source.dart';
 import 'package:memorylens/features/chat/domain/entities/chat_message.dart';
 import 'package:memorylens/features/chat/domain/entities/conversation.dart';
 import 'package:memorylens/features/chat/domain/usecases/answer_question_usecase.dart';
@@ -32,7 +34,7 @@ void main() {
     });
   });
 
-  group('the words of a question (provisional search)', () {
+  group('the words of a question (they also count in the semantic search)', () {
     test('«¿dónde está la factura del café?» gives factura and cafe', () {
       expect(
         SupabasePhotoSearchDataSource.termsFrom(
@@ -208,6 +210,55 @@ void main() {
 
       expect(chat.saves[0].$3, 'factura del café');
       expect(chat.saves[1].$3, isNull);
+    });
+  });
+
+  group('the semantic search (HU-21)', () {
+    test('reads the ids in the order of relevance', () {
+      expect(
+        SupabaseSemanticSearchDataSource.idsFrom({
+          'foto_ids': ['b', 'a', 3, 'c'],
+        }),
+        ['b', 'a', 'c'],
+      );
+    });
+
+    test('an answer with no ids finds nothing', () {
+      expect(SupabaseSemanticSearchDataSource.idsFrom(null), isEmpty);
+      expect(SupabaseSemanticSearchDataSource.idsFrom({'error': 'x'}), isEmpty);
+      expect(SupabaseSemanticSearchDataSource.idsFrom('foto_ids'), isEmpty);
+    });
+
+    test('answers in under 5 seconds, or the words answer instead (CA6)', () {
+      expect(
+        SupabaseSemanticSearchDataSource.timeout,
+        lessThanOrEqualTo(const Duration(seconds: 5)),
+      );
+    });
+
+    test('a busy, failing or slow AI falls back to the words', () {
+      for (final kind in [
+        AppErrorKind.server,
+        AppErrorKind.timeout,
+        AppErrorKind.unknown,
+      ]) {
+        expect(
+          PhotoSearchRepositoryImpl.fallsBackToWords(
+            AppException('x', kind: kind),
+          ),
+          isTrue,
+          reason: kind.name,
+        );
+      }
+    });
+
+    test('with no connection the words would fail too', () {
+      expect(
+        PhotoSearchRepositoryImpl.fallsBackToWords(
+          const AppException('x', kind: AppErrorKind.network),
+        ),
+        isFalse,
+      );
     });
   });
 }
