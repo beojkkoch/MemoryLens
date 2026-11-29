@@ -207,11 +207,16 @@ Se abre a pantalla completa con el botón de cámara de Recuerdos (`/camara`).
 - **Tomar la foto (HU-32):** un toque al obturador captura la foto con la mejor resolución de la cámara (`ResolutionPreset.max`). Sobre la imagen corre un barrido de luz de medio segundo (`CaptureLayer.sweepDuration`).
   - Desde el toque, el obturador y **Cambiar cámara** quedan deshabilitados (el obturador se ve atenuado) hasta que terminan el barrido y la captura. Si la captura tarda más que el barrido, siguen deshabilitados hasta que termina. Así un doble toque nunca toma dos fotos, y la cámara no cambia en medio de una captura.
   - Si la captura falla, aparece *«No se pudo tomar la foto. Inténtalo de nuevo.»* flotando sobre la barra inferior, sin tapar el obturador, que vuelve a estar disponible. El error técnico va al registro del equipo.
-  - La foto queda en un archivo temporal, y su ruta se guarda en `CameraState.lastPhotoPath`. Guardarla en la galería, subirla y analizarla llega con HU-33.
+- **Guardar y analizar la foto (HU-33):** cada foto se guarda sola, sin que la persona haga nada más.
+  1. La app copia el archivo de la cámara a su carpeta de soporte, que el sistema no limpia, y guarda la foto en la **galería del teléfono** con la fecha y hora de la captura (`photo_manager`, solo agrega: un test vigila que nada del feature cambie o borre fotos). En Android 10 o superior no pide permiso; en iOS pide el acceso *«solo agregar»* (`NSPhotoLibraryAddUsageDescription`). Si la galería no la acepta, aparece *«La foto no se guardó en tu galería, pero sí llegará a Memory Lens.»* y la foto sigue con un id propio (`camara-<uuid>`).
+  2. La foto entra a una **cola** guardada en el teléfono (`shared_preferences`, separada por cuenta), así que no se pierde si no hay conexión o si se cierra la app.
+  3. En segundo plano (`SyncCapturedPhotosUseCase`, uno solo en toda la app) la cola se sube con la misma copia de 2560 px, la misma miniatura de 400 px y las mismas rutas del bucket que la importación, con `foto.origen = 'camara'` y su `fecha_captura`. Después se envía al **análisis de IA** (HU-08 y HU-09). Sigue aunque se cierre la cámara. Corre al tomar una foto, al abrir Recuerdos, al volver la app al frente y **al reconectar** (CA3), una pasada a la vez.
+  4. Al terminar el análisis, Recuerdos agrega la foto a la línea de tiempo bajo **«Hoy»** sin recargar la pantalla.
+  - **Sin duplicados (CA5):** el id de la foto en Memory Lens (`foto.asset_id`) es el mismo id que le dio la galería. La detección de fotos nuevas (HU-11) la encuentra ya importada, y si la detecta antes que la cola, las rutas y la fila dependen solo de ese id: la segunda subida reemplaza los archivos y el registro no crea otra fila.
 - **Cerrar:** la **X** y el botón de volver del dispositivo cierran la cámara y vuelven a Recuerdos. Si la cámara se abrió como única pantalla, abren Recuerdos en vez de salir de la app.
 - **La cámara se libera** cuando la app pasa a segundo plano y se vuelve a abrir al regresar. Si no se puede abrir, se ve *«No se pudo abrir la cámara.»* con **Reintentar** y **Volver al inicio**.
 
-El permiso se pide con `permission_handler`, aislado en `CameraPermissionDataSource`: en Android `CAMERA` y en iOS `NSCameraUsageDescription`. La vista previa usa el paquete `camera`, sin audio.
+El permiso se pide con `permission_handler`, aislado en `CameraPermissionDataSource`: en Android `CAMERA` y en iOS `NSCameraUsageDescription`. La vista previa usa el paquete `camera`, sin audio. `foto.origen` es texto libre, así que la HU-33 no necesita migración.
 
 ## Errores y falta de conexión
 
@@ -292,7 +297,10 @@ lib/
     camera_access/
       domain/            estado del permiso de cámara (concedido, negado, bloqueado), contrato y casos de uso para pedirlo, revisarlo y abrir ajustes
       data/              permission_handler detrás de un data source
-    camera/ui/           CameraBloc (permiso, cámara trasera o delantera y última foto), pantalla de cámara, vista previa en vivo, CaptureLayer (captura y barrido), marco, barras y aviso de permiso negado
+    camera/ui/           CameraBloc (permiso, cámara trasera o delantera y fotos guardadas), pantalla de cámara, vista previa en vivo, CaptureLayer (captura y barrido), marco, barras y aviso de permiso negado
+    photo_capture/
+      domain/            foto capturada, contratos (galería, archivos y cola) y casos de uso para guardarla, subir la cola y sincronizar en segundo plano
+      data/              photo_manager (solo agrega a la galería), copia y compresión con path_provider y flutter_image_compress, y la cola en shared_preferences
     memories/
       domain/            línea de tiempo (grupos por día), conteos y caso de uso para cargar las fotos analizadas por páginas
       data/              fotos analizadas de la tabla `foto` con miniaturas firmadas
@@ -330,4 +338,4 @@ lib/
 
 Y prueba el chat de búsqueda: que la pregunta se envía con el botón y con Enter y no se envían textos vacíos, que *«Pensando…»* dura hasta la respuesta y bloquea un segundo envío, que cada mensaje se guarda en orden con sus fotos y que si el guardado falla se conserva y se reintenta, que una conversación nueva vacía no llega al historial, y que el panel lista, abre y elimina conversaciones (incluida la abierta).
 
-Y prueba la cámara: que el botón de Recuerdos la abre y no tapa la cuadrícula, que el permiso negado muestra el mensaje sin **Abrir ajustes** y el bloqueado sí, que **Volver al inicio**, la **X** y el botón de volver regresan a Recuerdos, que al volver de los ajustes con el permiso activado aparece la vista previa, que arranca con la cámara trasera y alterna con la delantera, y que se ven el marco y las dos barras. Para la captura prueba que un toque toma la foto, que el barrido dura medio segundo, que el obturador se deshabilita mientras dura (y mientras siga la captura, aunque tarde más) y no toma dos fotos, que la cámara no cambia en medio de una captura, y que un fallo muestra el mensaje sin tapar el obturador y deja intentarlo de nuevo.
+Y prueba la cámara: que el botón de Recuerdos la abre y no tapa la cuadrícula, que el permiso negado muestra el mensaje sin **Abrir ajustes** y el bloqueado sí, que **Volver al inicio**, la **X** y el botón de volver regresan a Recuerdos, que al volver de los ajustes con el permiso activado aparece la vista previa, que arranca con la cámara trasera y alterna con la delantera, y que se ven el marco y las dos barras. Para la captura prueba que un toque toma la foto, que el barrido dura medio segundo, que el obturador se deshabilita mientras dura (y mientras siga la captura, aunque tarde más) y no toma dos fotos, que la cámara no cambia en medio de una captura, y que un fallo muestra el mensaje sin tapar el obturador y deja intentarlo de nuevo. Para el guardado prueba que la foto va a la galería y a la cola con su fecha, que sin galería igual se sube con un id propio, que se sube como foto de cámara y luego se analiza, que sin conexión queda en la cola y sube sola al reconectar, que un análisis cortado lo termina la siguiente pasada, que una foto tomada durante una pasada no se sube dos veces, que la detección de fotos nuevas no la duplica, y que al terminar aparece en Recuerdos bajo «Hoy».

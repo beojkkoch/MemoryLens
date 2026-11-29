@@ -45,7 +45,11 @@ class CameraLensSwitched extends CameraEvent {
 class CameraPhotoCaptured extends CameraEvent {
   final String path;
 
-  CameraPhotoCaptured(this.path);
+  /// When the shutter was pressed.
+  final DateTime takenAt;
+
+  CameraPhotoCaptured(this.path, {DateTime? takenAt})
+    : takenAt = takenAt ?? DateTime.now();
 
   @override
   String toString() {

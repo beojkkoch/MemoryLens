@@ -1,6 +1,7 @@
 import 'package:memorylens/features/error_handling/data/mapper/exception_mapper.dart';
 import 'package:memorylens/features/gallery_import/data/source/signed_in_user.dart';
 import 'package:memorylens/features/gallery_import/domain/entities/device_gallery_photo.dart';
+import 'package:memorylens/features/gallery_import/domain/entities/photo_origin.dart';
 import 'package:memorylens/features/gallery_import/domain/entities/stored_photo.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -31,6 +32,16 @@ class SupabaseImportedPhotoDataSource {
     }
   }
 
+  /// The value of `foto.origen` for [origin].
+  static String originValue(PhotoOrigin origin) {
+    switch (origin) {
+      case PhotoOrigin.gallery:
+        return 'galeria';
+      case PhotoOrigin.camera:
+        return 'camara';
+    }
+  }
+
   /// Keeps asking for pages until one comes back short. [fetchPage] gets the
   /// first and the last row of the page, both included.
   static Future<Set<String>> collectAssetIds(
@@ -48,10 +59,12 @@ class SupabaseImportedPhotoDataSource {
     }
   }
 
-  /// A photo already recorded is left as it is, so recording twice is safe.
+  /// A photo already recorded is left as it is, so recording twice is safe:
+  /// the camera and the gallery can both find the same photo (HU-33 CA5).
   Future<void> register({
     required DeviceGalleryPhoto photo,
     required StoredPhoto stored,
+    PhotoOrigin origin = PhotoOrigin.gallery,
   }) async {
     try {
       await _client
@@ -63,7 +76,7 @@ class SupabaseImportedPhotoDataSource {
               'url_imagen': stored.imagePath,
               'ruta_miniatura': stored.thumbnailPath,
               'fecha_captura': photo.takenAt?.toUtc().toIso8601String(),
-              'origen': 'galeria',
+              'origen': originValue(origin),
             },
             onConflict: 'usuario_id,asset_id',
             ignoreDuplicates: true,

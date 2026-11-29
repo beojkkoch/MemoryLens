@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:memorylens/features/gallery_import/domain/entities/device_gallery_photo.dart';
+import 'package:memorylens/features/gallery_import/domain/entities/photo_origin.dart';
 import 'package:memorylens/features/gallery_import/domain/entities/stored_photo.dart';
 import 'package:memorylens/features/gallery_import/domain/repository/photo_import_repository.dart';
 
@@ -17,6 +18,9 @@ class FakePhotoImportRepository implements PhotoImportRepository {
   final Set<String> imported = {};
 
   final List<DeviceGalleryPhoto> registered = [];
+
+  /// Where each registered photo came from, by device id.
+  final Map<String, PhotoOrigin> origins = {};
 
   /// How many times each photo was uploaded.
   final Map<String, int> uploadCounts = {};
@@ -58,9 +62,11 @@ class FakePhotoImportRepository implements PhotoImportRepository {
   Future<void> register({
     required DeviceGalleryPhoto photo,
     required StoredPhoto stored,
+    PhotoOrigin origin = PhotoOrigin.gallery,
   }) async {
     log.add('register:${photo.assetId}');
     registered.add(photo);
+    origins[photo.assetId] = origin;
     imported.add(photo.assetId);
   }
 }

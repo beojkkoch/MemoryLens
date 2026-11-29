@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:memorylens/features/gallery_import/domain/entities/device_gallery_photo.dart';
+import 'package:memorylens/features/gallery_import/domain/entities/photo_origin.dart';
 import 'package:memorylens/features/gallery_import/domain/entities/stored_photo.dart';
 
 /// Keeps the imported photos in the person's storage.
@@ -19,9 +20,11 @@ abstract class PhotoImportRepository {
   });
 
   /// Records the photo as imported. It is the last step on purpose: a photo
-  /// counts as imported only when its files are already stored.
+  /// counts as imported only when its files are already stored. A photo
+  /// already recorded is left as it is, whatever its [origin].
   Future<void> register({
     required DeviceGalleryPhoto photo,
     required StoredPhoto stored,
+    PhotoOrigin origin = PhotoOrigin.gallery,
   });
 }
