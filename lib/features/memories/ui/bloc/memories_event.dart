@@ -58,7 +58,7 @@ class MoreMemoriesRequested extends MemoriesEvent {
 }
 
 /// The person closed «N nuevas fotos analizadas» or pressed «Revisar
-/// etiquetas».
+/// etiquetas», which also opens the review (HU-16).
 class NewPhotosNoticeDismissed extends MemoriesEvent {
   @override
   String toString() {
