@@ -33,6 +33,9 @@ import 'package:memorylens/features/profile/ui/screens/profile_screen.dart';
 import 'package:memorylens/features/register/ui/bloc/register_bloc.dart';
 import 'package:memorylens/features/register/ui/screens/confirm_email_screen.dart';
 import 'package:memorylens/features/register/ui/screens/register_screen.dart';
+import 'package:memorylens/features/tag_review/ui/bloc/tag_review_bloc.dart';
+import 'package:memorylens/features/tag_review/ui/bloc/tag_review_event.dart';
+import 'package:memorylens/features/tag_review/ui/screens/tag_review_screen.dart';
 import 'package:memorylens/features/welcome/ui/screens/welcome_screen.dart';
 import 'package:memorylens/theme/app_theme.dart';
 
@@ -133,6 +136,11 @@ class App extends StatelessWidget {
               child: ChatScreen(conversationId: conversationId),
             );
           },
+          // The photos the AI just analyzed with their tags (HU-16).
+          '/revisar-etiquetas': (_) => BlocProvider(
+            create: (_) => sl<TagReviewBloc>()..add(TagReviewStarted()),
+            child: const TagReviewScreen(),
+          ),
           '/profile': (_) => BlocProvider(
             create: (_) => sl<ProfileBloc>()..add(ProfileRequested()),
             child: const ProfileScreen(),

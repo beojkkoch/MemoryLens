@@ -24,6 +24,7 @@ import 'package:memorylens/features/tag_review/data/source/supabase_tag_review_d
 import 'package:memorylens/features/tag_review/domain/repository/tag_review_repository.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/count_pending_review_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/get_pending_review_usecase.dart';
+import 'package:memorylens/features/tag_review/ui/bloc/tag_review_bloc.dart';
 import 'package:memorylens/features/auth/data/repository/auth_repository_impl.dart';
 import 'package:memorylens/features/auth/data/repository/interest_repository_impl.dart';
 import 'package:memorylens/features/auth/data/repository/profile_repository_impl.dart';
@@ -193,4 +194,5 @@ void initDependencies() {
   sl.registerFactory(() => PhotoAnalysisBloc());
   sl.registerFactory(() => PhotoDetailBloc());
   sl.registerFactory(() => ChatBloc());
+  sl.registerFactory(() => TagReviewBloc());
 }
