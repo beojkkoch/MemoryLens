@@ -51,6 +51,9 @@ class AnalyzePendingPhotosUseCase {
   final Future<void> Function(Duration) _wait;
   final Duration _refreshEvery;
 
+  /// The last run asked through [inTurn]. The next one starts after it.
+  Future<void> _turn = Future<void>.value();
+
   /// [wait] is how the pauses are waited, so tests do not have to wait for
   /// real. [refreshEvery] is how often the saved counts are read while the
   /// calls work.
@@ -58,6 +61,18 @@ class AnalyzePendingPhotosUseCase {
     Future<void> Function(Duration)? wait,
     this._refreshEvery = refreshInterval,
   }) : _wait = wait ?? Future<void>.delayed;
+
+  /// A whole run for the work in the background, which needs no progress:
+  /// the new photos of the device (HU-11) and the photos of the camera
+  /// (HU-33). They go one after the other, so two of them never send the
+  /// same photos to the AI at once and pay for them twice. Each one takes
+  /// what is pending when its turn comes, so nothing waiting is left out.
+  /// Its failure is thrown to who asked for it, and the next turn goes on.
+  Future<void> inTurn() {
+    final run = _turn.then((_) => call().drain<void>());
+    _turn = run.then<void>((_) {}, onError: (Object _) {});
+    return run;
+  }
 
   /// Emits the real progress at the start, every time a call ends and at
   /// least every [refreshInterval] while it works, and ends when no photo is

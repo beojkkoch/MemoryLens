@@ -20,7 +20,8 @@ class ImportNewPhotosUseCase {
   Future<int> call() async {
     final before = (await _analysis.doneCounts()).analyzed;
     await _import().drain<void>();
-    await _analyze().drain<void>();
+    // In turn with the photos of the camera (HU-33).
+    await _analyze.inTurn();
     final after = (await _analysis.doneCounts()).analyzed;
     return max(0, after - before);
   }

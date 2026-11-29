@@ -76,7 +76,8 @@ class SyncCapturedPhotosUseCase {
       final uploaded = await _upload();
       if (uploaded == 0 && !_owesAnalysis) return;
       _owesAnalysis = true;
-      await _analyze().drain<void>();
+      // In turn with the new photos of the device (HU-11).
+      await _analyze.inTurn();
       _owesAnalysis = false;
       _saved.add(startedAt);
     } catch (e, stack) {
