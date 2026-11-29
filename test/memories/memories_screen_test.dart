@@ -86,6 +86,8 @@ void main() {
           ),
           '/analizando': (_) => analyzingRoute(),
           '/chat': (_) => const Scaffold(body: Text('Chat abierto')),
+          '/revisar-etiquetas': (_) =>
+              const Scaffold(body: Text('Revisión abierta')),
           '/foto': (context) {
             final id = ModalRoute.of(context)!.settings.arguments as String;
             return BlocProvider(
@@ -259,6 +261,21 @@ void main() {
       expect(find.text('3 nuevas fotos analizadas.'), findsOneWidget);
       expect(find.text('Revisar etiquetas'), findsOneWidget);
       expect(find.byType(AnalyzingScreen), findsNothing);
+    });
+
+    testWidgets('«Revisar etiquetas» opens the review (HU-16)', (tester) async {
+      connectedWith(onDevice: 3);
+      await pumpMemories(tester);
+      await settle(tester);
+
+      await tester.tap(find.text('Revisar etiquetas'));
+      await settle(tester);
+
+      expect(find.text('Revisión abierta'), findsOneWidget);
+      // Back on Recuerdos the same photos are not announced again.
+      Navigator.of(tester.element(find.text('Revisión abierta'))).pop();
+      await settle(tester);
+      expect(find.text('1 nueva foto analizada.'), findsNothing);
     });
 
     testWidgets('the notice can be closed', (tester) async {
