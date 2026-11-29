@@ -130,20 +130,10 @@ class _TagReviewScreenState extends State<TagReviewScreen> {
   }
 
   /// Tells why a tag could not be changed. The chips already show how
-  /// things were; «Reintentar» sends the same change again (HU-35, CA3).
+  /// things are. A change that only lacks the connection is not a failure:
+  /// it waits on the device and goes up on its own (HU-19, CA4).
   void _showFailure(TagChangeFailure failure) {
-    final retry = failure.retry;
-    _showMessage(
-      SnackBar(
-        content: Text(failure.message),
-        action: retry == null
-            ? null
-            : SnackBarAction(
-                label: 'Reintentar',
-                onPressed: () => _send(retry),
-              ),
-      ),
-    );
+    _showMessage(SnackBar(content: Text(failure.message)));
   }
 
   /// «Deshacer» brings the tag back for a few seconds (HU-18, CA6).
@@ -232,7 +222,7 @@ class _TagReviewScreenState extends State<TagReviewScreen> {
     }
   }
 
-  Widget _card(ReviewPhoto photo) {
+  Widget _card(ReviewPhoto photo, {required bool unsaved}) {
     final open = _open;
     final mine = open != null && open.$1 == photo.id;
     return ReviewPhotoCard(
@@ -240,6 +230,7 @@ class _TagReviewScreenState extends State<TagReviewScreen> {
       editingTag: mine ? open.$2 : null,
       addingTag: mine && open.$2 == null,
       removing: _removing.contains(photo.id),
+      unsaved: unsaved,
       onEditTag: (tag) => _openField((photo.id, tag)),
       onSubmitTag: (tag, text) => _submitTag(photo.id, tag, text),
       onAddTag: () => _addTag(photo),
@@ -252,7 +243,7 @@ class _TagReviewScreenState extends State<TagReviewScreen> {
 
 class _ReviewList extends StatelessWidget {
   final TagReviewState state;
-  final Widget Function(ReviewPhoto photo) cardFor;
+  final Widget Function(ReviewPhoto photo, {required bool unsaved}) cardFor;
 
   const _ReviewList({required this.state, required this.cardFor});
 
@@ -283,7 +274,8 @@ class _ReviewList extends StatelessWidget {
               ),
             );
           }
-          return cardFor(photos[index - 1]);
+          final photo = photos[index - 1];
+          return cardFor(photo, unsaved: state.unsaved.contains(photo.id));
         },
       ),
     );

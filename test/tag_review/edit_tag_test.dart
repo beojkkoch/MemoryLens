@@ -8,24 +8,23 @@ import 'package:memorylens/features/photo_analysis/domain/entities/invoice_detai
 import 'package:memorylens/features/photo_analysis/domain/entities/money.dart';
 import 'package:memorylens/features/tag_review/data/source/supabase_tag_review_data_source.dart';
 import 'package:memorylens/features/tag_review/domain/entities/review_photo.dart';
-import 'package:memorylens/features/tag_review/domain/repository/tag_review_repository.dart';
-import 'package:memorylens/features/tag_review/domain/usecases/count_pending_review_usecase.dart';
-import 'package:memorylens/features/tag_review/domain/usecases/get_pending_review_usecase.dart';
-import 'package:memorylens/features/tag_review/domain/usecases/add_tag_usecase.dart';
-import 'package:memorylens/features/tag_review/domain/usecases/confirm_review_usecase.dart';
-import 'package:memorylens/features/tag_review/domain/usecases/remove_tag_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/rename_tag_usecase.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/save_tag_changes_usecase.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_bloc.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_event.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_state.dart';
 import 'package:memorylens/features/tag_review/ui/screens/tag_review_screen.dart';
+import 'package:memorylens/features/tag_review/ui/widgets/review_photo_card.dart';
 import 'package:memorylens/features/tag_review/ui/widgets/editable_tag_chip.dart';
 import 'package:memorylens/injection_container.dart';
 
+import 'fake_tag_change_queue_repository.dart';
 import 'fake_tag_review_repository.dart';
+import 'tag_review_test_setup.dart';
 
 void main() {
   late FakeTagReviewRepository photos;
+  late FakeTagChangeQueueRepository queue;
 
   const dog = ReviewPhoto(
     id: 'perro',
@@ -41,14 +40,7 @@ void main() {
   setUp(() async {
     await sl.reset();
     photos = FakeTagReviewRepository();
-    sl.registerSingleton<TagReviewRepository>(photos);
-    sl.registerLazySingleton(() => CountPendingReviewUseCase());
-    sl.registerLazySingleton(() => GetPendingReviewUseCase());
-    sl.registerLazySingleton(() => RenameTagUseCase());
-    sl.registerLazySingleton(() => AddTagUseCase());
-    sl.registerLazySingleton(() => RemoveTagUseCase());
-    sl.registerLazySingleton(() => ConfirmReviewUseCase());
-    sl.registerFactory(() => TagReviewBloc());
+    queue = registerTagReview(photos);
   });
 
   test('the confirmation of the review waits for a tag still saving '
@@ -110,15 +102,10 @@ void main() {
       );
     });
 
-    test('only a real change reaches the account (CA4)', () async {
-      final useCase = sl<RenameTagUseCase>();
-
-      expect(await useCase(dog, 'perro', ''), isNull);
-      expect(await useCase(dog, 'perro', 'Perro'), isNull);
-      expect(photos.renamed, isEmpty);
-
-      expect(await useCase(dog, 'perro', 'Labrador'), 'labrador');
-      expect(photos.renamed, [('perro', 'perro', 'labrador')]);
+    test('only a real change is saved (CA4)', () {
+      expect(RenameTagUseCase.newTagFor(dog, 'perro', ''), isNull);
+      expect(RenameTagUseCase.newTagFor(dog, 'perro', 'Perro'), isNull);
+      expect(RenameTagUseCase.newTagFor(dog, 'perro', 'Labrador'), 'labrador');
     });
 
     test('cambiar_etiqueta_foto gets the photo, the old and the new tag', () {
@@ -164,34 +151,32 @@ void main() {
       await bloc.close();
     });
 
-    test('a failed save puts the tag back and offers to retry', () async {
+    test('with no connection the change stays, waiting on the device, and '
+        'goes up later (HU-19, CA4)', () async {
       photos.renameError = offline;
       final bloc = await readyBloc();
 
       bloc.add(TagRenamed('perro', 'parque', 'playa'));
-      final failed = await bloc.stream.firstWhere((s) => s.tagFailure != null);
+      final waiting = await bloc.stream.firstWhere((s) => s.unsaved.isNotEmpty);
 
-      expect(tagsOf(failed), ['perro', 'parque', 'pelota']);
-      expect(failed.tagFailure!.message, 'No pudimos guardar la etiqueta');
-      expect(failed.tagFailure!.canRetry, isTrue);
-      final retry = failed.tagFailure!.retry as TagRenamed;
-      expect(
-        (retry.photoId, retry.from, retry.text),
-        ('perro', 'parque', 'playa'),
-      );
+      expect(tagsOf(waiting), ['perro', 'playa', 'pelota']);
+      expect(waiting.unsaved, {'perro'});
+      expect(waiting.tagFailure, isNull);
+      expect(queue.changes.single.newTag, 'playa');
 
-      // «Reintentar» sends the same text again.
+      // The connection comes back.
       photos.renameError = null;
-      bloc.add(retry);
-      await bloc.stream.first;
-      await Future<void>.delayed(Duration.zero);
+      await sl<SaveTagChangesUseCase>()();
+      await pumpEventQueue();
 
+      expect(bloc.state.unsaved, isEmpty);
       expect(tagsOf(bloc.state), ['perro', 'playa', 'pelota']);
       expect(photos.renamed, [('perro', 'parque', 'playa')]);
+      expect(queue.changes, isEmpty);
       await bloc.close();
     });
 
-    test('a repeated tag changes nothing and cannot be retried', () async {
+    test('a repeated tag changes nothing and nothing is queued', () async {
       final bloc = await readyBloc();
 
       bloc.add(TagRenamed('perro', 'parque', 'PERRO'));
@@ -199,8 +184,8 @@ void main() {
 
       expect(tagsOf(failed), ['perro', 'parque', 'pelota']);
       expect(failed.tagFailure!.message, 'Esa etiqueta ya está en la foto');
-      expect(failed.tagFailure!.canRetry, isFalse);
       expect(photos.renamed, isEmpty);
+      expect(queue.changes, isEmpty);
       await bloc.close();
     });
 
@@ -215,25 +200,32 @@ void main() {
       await bloc.close();
     });
 
-    test('a failure keeps a change made meanwhile to another tag', () async {
-      photos.renameGate = Completer<void>();
-      photos.renameError = offline;
-      final bloc = await readyBloc();
+    test(
+      'with no connection two changes stay, and go up in their order',
+      () async {
+        photos.renameError = offline;
+        final bloc = await readyBloc();
 
-      bloc
-        ..add(TagRenamed('perro', 'parque', 'playa'))
-        ..add(TagRenamed('perro', 'pelota', 'balón'));
-      await bloc.stream.firstWhere((s) => tagsOf(s).contains('balón'));
-      photos.renameGate!.complete();
-      await bloc.stream.firstWhere(
-        (s) => s.tagFailure != null && !tagsOf(s).contains('playa'),
-      );
-      await Future<void>.delayed(Duration.zero);
+        bloc
+          ..add(TagRenamed('perro', 'parque', 'playa'))
+          ..add(TagRenamed('perro', 'pelota', 'balón'));
+        await bloc.stream.firstWhere(
+          (s) => tagsOf(s).contains('balón') && s.unsaved.isNotEmpty,
+        );
+        await pumpEventQueue();
 
-      // Both failed here, so both are back; each one only undid itself.
-      expect(tagsOf(bloc.state), ['perro', 'parque', 'pelota']);
-      await bloc.close();
-    });
+        expect(tagsOf(bloc.state), ['perro', 'playa', 'balón']);
+        expect(queue.changes.map((c) => c.newTag), ['playa', 'balón']);
+
+        photos.renameError = null;
+        await sl<SaveTagChangesUseCase>()();
+        expect(photos.renamed, [
+          ('perro', 'parque', 'playa'),
+          ('perro', 'pelota', 'balón'),
+        ]);
+        await bloc.close();
+      },
+    );
   });
 
   group('editing a chip', () {
@@ -366,9 +358,8 @@ void main() {
       expect(find.widgetWithText(EditableTagChip, 'recibo'), findsOneWidget);
     });
 
-    testWidgets('a failed save tells it and «Reintentar» sends it again', (
-      tester,
-    ) async {
+    testWidgets('with no connection the chip keeps the change and the card '
+        'says it is not saved (HU-19, CA4)', (tester) async {
       photos.photos.add(dog);
       photos.renameError = offline;
       await pumpReview(tester);
@@ -379,14 +370,15 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
-      expect(find.text('No pudimos guardar la etiqueta'), findsOneWidget);
-      expect(find.text('parque'), findsOneWidget);
+      expect(find.text('playa'), findsOneWidget);
+      expect(find.text(ReviewPhotoCard.unsavedText), findsOneWidget);
+      expect(find.text('No pudimos guardar la etiqueta'), findsNothing);
 
       photos.renameError = null;
-      await tester.tap(find.text('Reintentar'));
+      await tester.runAsync(() => sl<SaveTagChangesUseCase>()());
       await tester.pumpAndSettle();
 
-      expect(find.text('playa'), findsOneWidget);
+      expect(find.text(ReviewPhotoCard.unsavedText), findsNothing);
       expect(photos.renamed, [('perro', 'parque', 'playa')]);
     });
 

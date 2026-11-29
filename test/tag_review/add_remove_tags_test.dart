@@ -7,25 +7,25 @@ import 'package:memorylens/features/error_handling/domain/entities/app_exception
 import 'package:memorylens/features/photo_analysis/domain/entities/invoice_details.dart';
 import 'package:memorylens/features/photo_analysis/domain/entities/money.dart';
 import 'package:memorylens/features/tag_review/data/source/supabase_tag_review_data_source.dart';
+import 'package:memorylens/features/tag_review/domain/entities/tag_change.dart';
 import 'package:memorylens/features/tag_review/domain/entities/review_photo.dart';
-import 'package:memorylens/features/tag_review/domain/repository/tag_review_repository.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/add_tag_usecase.dart';
-import 'package:memorylens/features/tag_review/domain/usecases/confirm_review_usecase.dart';
-import 'package:memorylens/features/tag_review/domain/usecases/count_pending_review_usecase.dart';
-import 'package:memorylens/features/tag_review/domain/usecases/get_pending_review_usecase.dart';
-import 'package:memorylens/features/tag_review/domain/usecases/remove_tag_usecase.dart';
-import 'package:memorylens/features/tag_review/domain/usecases/rename_tag_usecase.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_bloc.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/save_tag_changes_usecase.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_event.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_state.dart';
+import 'package:memorylens/features/tag_review/ui/widgets/review_photo_card.dart';
 import 'package:memorylens/features/tag_review/ui/screens/tag_review_screen.dart';
 import 'package:memorylens/features/tag_review/ui/widgets/editable_tag_chip.dart';
 import 'package:memorylens/injection_container.dart';
 
+import 'fake_tag_change_queue_repository.dart';
 import 'fake_tag_review_repository.dart';
+import 'tag_review_test_setup.dart';
 
 void main() {
   late FakeTagReviewRepository photos;
+  late FakeTagChangeQueueRepository queue;
 
   const dog = ReviewPhoto(
     id: 'perro',
@@ -51,14 +51,7 @@ void main() {
   setUp(() async {
     await sl.reset();
     photos = FakeTagReviewRepository();
-    sl.registerSingleton<TagReviewRepository>(photos);
-    sl.registerLazySingleton(() => CountPendingReviewUseCase());
-    sl.registerLazySingleton(() => GetPendingReviewUseCase());
-    sl.registerLazySingleton(() => RenameTagUseCase());
-    sl.registerLazySingleton(() => AddTagUseCase());
-    sl.registerLazySingleton(() => RemoveTagUseCase());
-    sl.registerLazySingleton(() => ConfirmReviewUseCase());
-    sl.registerFactory(() => TagReviewBloc());
+    queue = registerTagReview(photos);
   });
 
   group('the rules of a new tag (HU-18)', () {
@@ -140,14 +133,9 @@ void main() {
       expect(empty.canAddTag, isTrue);
     });
 
-    test('only a real tag reaches the account', () async {
-      final useCase = sl<AddTagUseCase>();
-
-      expect(await useCase(dog, ''), isNull);
-      expect(photos.saves, isEmpty);
-
-      expect(await useCase(dog, 'Labrador'), 'labrador');
-      expect(photos.saves, ['+labrador']);
+    test('an empty field adds nothing, and a tag is saved lowercase', () {
+      expect(AddTagUseCase.newTagFor(dog, '  '), isNull);
+      expect(AddTagUseCase.newTagFor(dog, 'Labrador'), 'labrador');
     });
   });
 
@@ -200,22 +188,22 @@ void main() {
       await bloc.close();
     });
 
-    test('a failed new tag goes away and can be retried', () async {
+    test('with no connection a new tag stays, waiting on the device '
+        '(HU-19, CA4)', () async {
       photos.addError = offline;
       final bloc = await readyBloc();
 
       bloc.add(TagAdded('perro', 'labrador'));
-      final failed = await bloc.stream.firstWhere((s) => s.tagFailure != null);
+      final waiting = await bloc.stream.firstWhere((s) => s.unsaved.isNotEmpty);
 
-      expect(tagsOf(failed), ['perro', 'parque', 'pelota']);
-      expect(failed.tagFailure!.message, 'No pudimos guardar la etiqueta');
-      expect(failed.tagFailure!.retry, isA<TagAdded>());
+      expect(tagsOf(waiting), ['perro', 'parque', 'pelota', 'labrador']);
+      expect(waiting.tagFailure, isNull);
 
       photos.addError = null;
-      bloc.add(failed.tagFailure!.retry!);
-      await bloc.stream.first;
-      await Future<void>.delayed(Duration.zero);
-      expect(tagsOf(bloc.state), ['perro', 'parque', 'pelota', 'labrador']);
+      await sl<SaveTagChangesUseCase>()();
+      await pumpEventQueue();
+      expect(bloc.state.unsaved, isEmpty);
+      expect(photos.saves, ['+labrador']);
       await bloc.close();
     });
 
@@ -227,7 +215,6 @@ void main() {
 
       expect(tagsOf(failed), dog.tags);
       expect(failed.tagFailure!.message, 'Esa etiqueta ya está en la foto');
-      expect(failed.tagFailure!.canRetry, isFalse);
       expect(photos.saves, isEmpty);
       await bloc.close();
     });
@@ -266,16 +253,16 @@ void main() {
       await bloc.close();
     });
 
-    test('a failed removal brings the tag back to its place', () async {
+    test('with no connection a removal stays, waiting on the device '
+        '(HU-19, CA4)', () async {
       photos.removeError = offline;
       final bloc = await readyBloc();
 
       bloc.add(TagRemoved('perro', 'parque'));
-      final failed = await bloc.stream.firstWhere((s) => s.tagFailure != null);
+      final waiting = await bloc.stream.firstWhere((s) => s.unsaved.isNotEmpty);
 
-      expect(tagsOf(failed), ['perro', 'parque', 'pelota']);
-      expect(failed.tagFailure!.message, 'No pudimos eliminar la etiqueta');
-      expect(failed.tagFailure!.retry, isA<TagRemoved>());
+      expect(tagsOf(waiting), ['perro', 'pelota']);
+      expect(queue.changes.single.kind, TagChangeKind.remove);
       await bloc.close();
     });
 
@@ -484,9 +471,8 @@ void main() {
       expect(find.byTooltip('Agregar etiqueta'), findsOneWidget);
     });
 
-    testWidgets('a failed removal brings the tag back and tells it', (
-      tester,
-    ) async {
+    testWidgets('with no connection a removed tag stays away and the card '
+        'says it is not saved (HU-19, CA4)', (tester) async {
       photos.photos.add(dog);
       photos.removeError = offline;
       await pumpReview(tester);
@@ -496,9 +482,9 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Eliminar etiqueta parque'));
       await tester.pumpAndSettle();
 
-      expect(find.text('parque'), findsOneWidget);
-      expect(find.text('No pudimos eliminar la etiqueta'), findsOneWidget);
-      expect(find.text('Reintentar'), findsOneWidget);
+      expect(find.text('parque'), findsNothing);
+      expect(find.text(ReviewPhotoCard.unsavedText), findsOneWidget);
+      expect(find.text('Reintentar'), findsNothing);
     });
 
     testWidgets('one field at a time: «+» closes a chip being corrected', (

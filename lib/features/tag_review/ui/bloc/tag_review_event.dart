@@ -1,3 +1,5 @@
+import 'package:memorylens/features/tag_review/domain/usecases/save_tag_changes_usecase.dart';
+
 /// Something the review of the tags asks the TagReviewBloc to do.
 abstract class TagReviewEvent {}
 
@@ -18,7 +20,7 @@ class MoreReviewPhotosRequested extends TagReviewEvent {
 }
 
 /// The person confirmed the new text of a tag, with Enter or by leaving the
-/// field (HU-17, CA2). Also sent by «Reintentar» after a failed save.
+/// field (HU-17, CA2).
 class TagRenamed extends TagReviewEvent {
   final String photoId;
   final String from;
@@ -33,7 +35,7 @@ class TagRenamed extends TagReviewEvent {
 }
 
 /// The person confirmed a new tag for a photo, with Enter or by leaving the
-/// field (HU-18, CA2). Also sent by «Reintentar» after a failed save.
+/// field (HU-18, CA2).
 class TagAdded extends TagReviewEvent {
   final String photoId;
   final String text;
@@ -46,8 +48,7 @@ class TagAdded extends TagReviewEvent {
   }
 }
 
-/// The person pressed the «x» of a tag (HU-18, CA5). Also sent by
-/// «Reintentar» after a failed save.
+/// The person pressed the «x» of a tag (HU-18, CA5).
 class TagRemoved extends TagReviewEvent {
   final String photoId;
   final String tag;
@@ -80,5 +81,19 @@ class ReviewConfirmed extends TagReviewEvent {
   @override
   String toString() {
     return 'ReviewConfirmed()';
+  }
+}
+
+/// A pass over the queue of changes ended (HU-19): some were saved, some may
+/// have been dropped, and the rest still wait.
+class TagChangesSaved extends TagReviewEvent {
+  final TagSaveResult result;
+
+  TagChangesSaved(this.result);
+
+  @override
+  String toString() {
+    return 'TagChangesSaved(saved: ${result.saved.length}, '
+        'rejected: ${result.rejected.length}, left: ${result.left.length})';
   }
 }

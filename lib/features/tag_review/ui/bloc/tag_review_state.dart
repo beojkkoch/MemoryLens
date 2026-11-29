@@ -1,24 +1,18 @@
 import 'package:memorylens/features/tag_review/domain/entities/review_list.dart';
-import 'package:memorylens/features/tag_review/ui/bloc/tag_review_event.dart';
 
 /// How the load of the review went.
 enum TagReviewStatus { loading, ready, failure }
 
 /// A change of a tag that could not be done: a rename (HU-17), a new tag, a
-/// removal or its undo (HU-18). The chips already show how things were.
+/// removal or its undo (HU-18), because of a rule or because the account will
+/// not take it. The chips already show how things are.
 class TagChangeFailure {
   final String message;
 
-  /// The same change again, for «Reintentar», so nothing has to be typed
-  /// twice. Null for a rule the person has to fix, like a repeated tag.
-  final TagReviewEvent? retry;
-
-  const TagChangeFailure({required this.message, this.retry});
-
-  bool get canRetry => retry != null;
+  const TagChangeFailure({required this.message});
 
   @override
-  String toString() => 'TagChangeFailure($message, retry: $retry)';
+  String toString() => 'TagChangeFailure($message)';
 }
 
 /// A tag the person just removed, for «Deshacer» (HU-18, CA6).
@@ -68,6 +62,10 @@ class TagReviewState {
 
   final ReviewConfirmStatus confirmStatus;
 
+  /// The photos with changes the account does not have yet, kept on the
+  /// device until they are saved (HU-19, CA4). Carried over.
+  final Set<String> unsaved;
+
   /// Why the confirmation failed. Not carried over either.
   final String? confirmError;
 
@@ -81,6 +79,7 @@ class TagReviewState {
     this.removedTag,
     this.confirmStatus = ReviewConfirmStatus.idle,
     this.confirmError,
+    this.unsaved = const {},
   });
 
   TagReviewState copyWith({
@@ -90,6 +89,7 @@ class TagReviewState {
     RemovedTag? removedTag,
     ReviewConfirmStatus? confirmStatus,
     String? confirmError,
+    Set<String>? unsaved,
   }) {
     return TagReviewState(
       status: status,
@@ -101,6 +101,7 @@ class TagReviewState {
       removedTag: removedTag,
       confirmStatus: confirmStatus ?? this.confirmStatus,
       confirmError: confirmError,
+      unsaved: unsaved ?? this.unsaved,
     );
   }
 
@@ -109,6 +110,7 @@ class TagReviewState {
     return 'TagReviewState(status: ${status.name}, pending: $pendingCount, '
         'list: $list, loadingMore: $loadingMore, error: $errorMessage, '
         'tagFailure: $tagFailure, removedTag: $removedTag, '
-        'confirm: ${confirmStatus.name}, confirmError: $confirmError)';
+        'confirm: ${confirmStatus.name}, confirmError: $confirmError, '
+        'unsaved: $unsaved)';
   }
 }
