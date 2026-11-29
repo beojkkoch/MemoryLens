@@ -176,7 +176,12 @@ Se abre con **Revisar etiquetas** desde el aviso de Recuerdos (`/revisar-etiquet
 - **Encabezado:** *«Análisis completado»*, el título *«N fotos listas»* (*«1 foto lista»*), con N igual al total de fotos pendientes aunque todavía no se hayan cargado todas, y el texto *«Ajusta lo necesario. Si sales, se guardarán automáticamente»*.
 - **Tarjetas:** cada foto aparece en una tarjeta con su miniatura (firmada por 1 h; si no carga se ve un cuadro gris), su título y sus etiquetas como chips. El primer chip es la categoría; en una factura incluye también el tipo de compra y el monto, como *«Factura · Cafetería · $23.10»* (`InvoiceDetails.label()`). Como el tipo de compra también se guarda como etiqueta, no se repite entre los demás chips. Las etiquetas van en orden alfabético.
 - **Carga por partes:** llegan 30 fotos por página (`GetPendingReviewUseCase.pageSize`), y la siguiente se pide al acercarse al final, con un indicador mientras llega. Si una página falla, lo cargado se queda y el siguiente desplazamiento vuelve a intentarlo.
-- **Botones:** **Confirmar todo y salir** queda fijo abajo mientras la lista se desplaza. Por ahora solo regresa a Recuerdos: marcar las fotos como revisadas y guardar las ediciones llega con HU-19. El botón de volver también regresa a Recuerdos.
+- **Editar una etiqueta (HU-17):** al tocar un chip (*«Editar etiqueta [nombre]»*) se convierte en un campo con su valor, ya seleccionado, y se confirma con Enter o al salir del campo. El chip de la categoría y la factura no se edita aquí: esos datos se corrigen en el detalle de la foto (HU-30).
+  - Solo un chip está en edición a la vez: al tocar otro, lo escrito en el primero se confirma y se abre el segundo.
+  - La etiqueta se guarda en minúsculas y sin espacios de más, con hasta 50 caracteres. Un campo vacío, o la misma etiqueta, conserva el valor anterior sin llamar al servidor. Una etiqueta que la foto ya tiene (sin distinguir mayúsculas) no se acepta y se avisa *«Esa etiqueta ya está en la foto»*.
+  - El chip cambia al instante y luego se guarda con la función SQL `cambiar_etiqueta_foto`. Como `etiqueta` es un catálogo compartido, no se renombra: se reemplaza el vínculo de esa foto en `foto_etiqueta` por el de la etiqueta nueva, marcada `confirmada`. La búsqueda del chat lee `foto_etiqueta`, así que encuentra la etiqueta editada de inmediato. El embedding de texto de la foto no se recalcula: eso queda para la búsqueda semántica (HU-21).
+  - Si el guardado falla, el chip vuelve a su valor anterior y aparece *«No pudimos guardar la etiqueta»* con **Reintentar**, que envía el mismo texto sin volver a escribirlo.
+- **Botones:** **Confirmar todo y salir** queda fijo abajo mientras la lista se desplaza. Por ahora solo regresa a Recuerdos: marcar las fotos como revisadas llega con HU-19. El botón de volver también regresa a Recuerdos.
 - Sin fotos pendientes se muestra *«No hay fotos por revisar»* con **Volver a Recuerdos**, en vez de una lista vacía. Si la carga falla aparece **Reintentar**.
 
 ## Errores y falta de conexión
@@ -201,7 +206,7 @@ La importación de fotos necesita la migración `20261114120000_import_gallery_p
 
 Las correcciones del detalle necesitan la migración `20261115160000_save_photo_corrections.sql` (`guardar_correccion_foto`): corre `npx supabase db push`.
 
-La revisión de etiquetas necesita la migración `20261129120000_tag_review.sql` (columna `foto.revisada_en` y su índice): corre `npx supabase db push` antes de abrir **Revisar etiquetas**.
+La revisión de etiquetas necesita la migración `20261129120000_tag_review.sql` (columna `foto.revisada_en` y su índice): corre `npx supabase db push` antes de abrir **Revisar etiquetas**. Editar una etiqueta necesita además `20261129130000_edit_tag.sql` (`cambiar_etiqueta_foto`).
 
 El chat de búsqueda necesita la migración `20261123120000_chat_messages.sql` (`guardar_mensaje_chat` y `buscar_fotos_por_palabras`; las tablas ya existen desde `create_chat`): corre `npx supabase db push` antes de probar **Buscar con IA**.
 
@@ -276,9 +281,9 @@ lib/
       data/              conversaciones y mensajes en Supabase (`guardar_mensaje_chat`) y la búsqueda provisional por palabras
       ui/                ChatBloc, pantalla del chat, burbujas, «Pensando…» y el panel Búsquedas
     tag_review/
-      domain/            foto por revisar (ReviewPhoto, con su chip de categoría y factura), páginas y casos de uso para contar y listar las pendientes
-      data/              fotos analizadas sin revisar con su categoría y etiquetas embebidas, y miniaturas firmadas
-      ui/                TagReviewBloc, pantalla Revisar etiquetas, tarjetas y chips
+      domain/            foto por revisar (ReviewPhoto, con su chip de categoría y factura), páginas y casos de uso para contar y listar las pendientes y editar una etiqueta
+      data/              fotos analizadas sin revisar con su categoría y etiquetas embebidas, miniaturas firmadas y cambiar_etiqueta_foto
+      ui/                TagReviewBloc, pantalla Revisar etiquetas, tarjetas y chips editables
     analyzing/ui/        pantalla Analizando (importando, esperando conexión, error y «Listo»)
     register/ui/         RegisterBloc y pantalla de registro con caracterización
     welcome/ui/          pantalla inicial con los botones a inicio de sesión y registro
