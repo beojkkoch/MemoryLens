@@ -29,6 +29,19 @@ class FakeTagReviewRepository implements TagReviewRepository {
   /// Every tag saved, as (photo id, from, to).
   final List<(String, String, String)> renamed = [];
 
+  /// Thrown by [addTag] when set.
+  Object? addError;
+
+  /// Thrown by [removeTag] when set.
+  Object? removeError;
+
+  /// When set, [removeTag] waits for it.
+  Completer<void>? removeGate;
+
+  /// Every save of a new or removed tag, in the order they arrived, as
+  /// «+tag» or «-tag».
+  final List<String> saves = [];
+
   @override
   Future<int> countPending() async {
     if (error != null) throw error!;
@@ -56,6 +69,24 @@ class FakeTagReviewRepository implements TagReviewRepository {
     final index = photos.indexWhere((photo) => photo.id == photoId);
     if (index >= 0) photos[index] = photos[index].withTagRenamed(from, to);
     return to;
+  }
+
+  @override
+  Future<String> addTag(String photoId, String tag) async {
+    if (addError != null) throw addError!;
+    saves.add('+$tag');
+    final index = photos.indexWhere((photo) => photo.id == photoId);
+    if (index >= 0) photos[index] = photos[index].withTagAdded(tag);
+    return tag;
+  }
+
+  @override
+  Future<void> removeTag(String photoId, String tag) async {
+    await removeGate?.future;
+    if (removeError != null) throw removeError!;
+    saves.add('-$tag');
+    final index = photos.indexWhere((photo) => photo.id == photoId);
+    if (index >= 0) photos[index] = photos[index].withTagRemoved(tag);
   }
 }
 
