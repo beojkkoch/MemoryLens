@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:memorylens/features/error_handling/domain/entities/app_exception.dart';
+import 'package:memorylens/features/error_handling/domain/repository/error_log_repository.dart';
+import 'package:memorylens/features/error_handling/domain/usecases/report_error_usecase.dart';
 import 'package:memorylens/features/gallery_access/domain/entities/gallery_permission_status.dart';
 import 'package:memorylens/features/gallery_access/domain/repository/gallery_permission_repository.dart';
 import 'package:memorylens/features/gallery_access/domain/usecases/check_gallery_access_usecase.dart';
@@ -24,6 +26,7 @@ import 'package:memorylens/features/photo_capture/domain/usecases/sync_captured_
 import 'package:memorylens/features/photo_capture/domain/usecases/upload_captured_photos_usecase.dart';
 import 'package:memorylens/injection_container.dart';
 
+import '../error_handling/fake_error_log_repository.dart';
 import '../gallery_access/fake_gallery_permission_repository.dart';
 import '../gallery_import/gallery_import_test_setup.dart';
 import '../memories/fake_photo_repository.dart';
@@ -126,6 +129,82 @@ void main() {
         expect(fakes.captureQueue.photos, isEmpty);
       },
     );
+  });
+
+  group('a photo that cannot be uploaded', () {
+    late FakeErrorLogRepository log;
+    const rejected = AppException('Rechazada', kind: AppErrorKind.server);
+
+    setUp(() {
+      log = FakeErrorLogRepository();
+      sl.registerSingleton<ErrorLogRepository>(log);
+      sl.registerLazySingleton(() => ReportErrorUseCase());
+    });
+
+    test('does not hold back the ones after it', () async {
+      final stuck = await takePhoto('/tmp/CAP1.jpg');
+      final next = await takePhoto('/tmp/CAP2.jpg');
+      fakes.photos.uploadErrors[stuck.assetId] = rejected;
+
+      final uploaded = await sl<UploadCapturedPhotosUseCase>()();
+
+      expect(uploaded, 1);
+      expect(fakes.photos.registered.map((p) => p.assetId), [next.assetId]);
+      // It stays for the next run, and the team hears about it.
+      expect(fakes.captureQueue.photos.single.assetId, stuck.assetId);
+      expect(fakes.captureFiles.files, {stuck.filePath});
+      expect(log.reports.single.action, 'UploadCapturedPhotos');
+    });
+
+    test('goes up in a later run once it can', () async {
+      final stuck = await takePhoto('/tmp/CAP1.jpg');
+      fakes.photos.uploadErrors[stuck.assetId] = rejected;
+      await sl<UploadCapturedPhotosUseCase>()();
+
+      fakes.photos.uploadErrors.clear();
+      final uploaded = await sl<UploadCapturedPhotosUseCase>()();
+
+      expect(uploaded, 1);
+      expect(fakes.captureQueue.photos, isEmpty);
+    });
+
+    test('the ones uploaded around it are still analyzed', () async {
+      final stuck = await takePhoto('/tmp/CAP1.jpg');
+      final next = await takePhoto('/tmp/CAP2.jpg');
+      fakes.photos.uploadErrors[stuck.assetId] = rejected;
+
+      await sl<SyncCapturedPhotosUseCase>()();
+
+      expect(fakes.analysis.calls.expand((c) => c), contains(next.assetId));
+    });
+  });
+
+  group('with no one signed in', () {
+    test('the photo is not queued, and its copy goes if it is in the '
+        'gallery', () async {
+      fakes.captureQueue.addError = const AppException('Inicia sesión');
+
+      await expectLater(
+        takePhoto('/tmp/CAP1.jpg'),
+        throwsA(isA<AppException>()),
+      );
+
+      expect(fakes.captureQueue.photos, isEmpty);
+      expect(fakes.cameraRoll.savedPaths, ['kept/CAP1.jpg']);
+      expect(fakes.captureFiles.files, isEmpty);
+    });
+
+    test('a photo that is not in the gallery keeps its copy', () async {
+      fakes.cameraRoll.error = const AppException('Sin acceso a la galería');
+      fakes.captureQueue.addError = const AppException('Inicia sesión');
+
+      await expectLater(
+        takePhoto('/tmp/CAP1.jpg'),
+        throwsA(isA<AppException>()),
+      );
+
+      expect(fakes.captureFiles.files, {'kept/CAP1.jpg'});
+    });
   });
 
   group('in the background (CA2, CA3)', () {

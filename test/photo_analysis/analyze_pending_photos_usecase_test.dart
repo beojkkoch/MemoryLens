@@ -44,6 +44,65 @@ void main() {
     expect(analysis.done.keys.toSet(), photos(10).toSet());
   });
 
+  group('in turn, for the work in the background (HU-11, HU-33)', () {
+    test('two runs at the same time never send a photo twice', () async {
+      analysis.extraPhotos.addAll(photos(6));
+      analysis.gate = Completer<void>();
+
+      final first = analyze.inTurn();
+      final second = analyze.inTurn();
+      await pumpEventQueue();
+      // The second waits for the first, which is held by the AI.
+      expect(
+        analysis.calls,
+        hasLength(AnalyzePendingPhotosUseCase.parallelCalls),
+      );
+
+      analysis.gate!.complete();
+      await Future.wait([first, second]);
+
+      final sent = analysis.calls.expand((c) => c).toList();
+      expect(sent.toSet(), photos(6).toSet());
+      expect(sent, hasLength(6));
+    });
+
+    test(
+      'the second takes what was left pending when its turn comes',
+      () async {
+        analysis.extraPhotos.addAll(photos(2));
+        analysis.gate = Completer<void>();
+
+        final first = analyze.inTurn();
+        await pumpEventQueue();
+        // A photo of the camera arrives while the first run works.
+        analysis.extraPhotos.add('nueva');
+        final second = analyze.inTurn();
+
+        analysis.gate!.complete();
+        await Future.wait([first, second]);
+
+        expect(analysis.done.keys.toSet(), {...photos(2), 'nueva'});
+      },
+    );
+
+    test(
+      'a failed run is told to who asked, and the next one goes on',
+      () async {
+        analysis.extraPhotos.addAll(photos(2));
+        analysis.backlogError = const AppException(
+          'No pudimos conectarnos.',
+          kind: AppErrorKind.network,
+        );
+
+        await expectLater(analyze.inTurn(), throwsA(isA<AppException>()));
+
+        analysis.backlogError = null;
+        await analyze.inTurn();
+        expect(analysis.done.keys.toSet(), photos(2).toSet());
+      },
+    );
+  });
+
   test('128 photos take 32 calls (HU-08, CA6)', () async {
     analysis.extraPhotos.addAll(photos(128));
 
