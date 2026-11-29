@@ -24,6 +24,7 @@ import 'package:memorylens/features/tag_review/data/source/supabase_tag_review_d
 import 'package:memorylens/features/tag_review/domain/repository/tag_review_repository.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/count_pending_review_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/get_pending_review_usecase.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/rename_tag_usecase.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_bloc.dart';
 import 'package:memorylens/features/auth/data/repository/auth_repository_impl.dart';
 import 'package:memorylens/features/auth/data/repository/interest_repository_impl.dart';
@@ -177,6 +178,7 @@ void initDependencies() {
   sl.registerLazySingleton(() => DeleteConversationUseCase());
   sl.registerLazySingleton(() => CountPendingReviewUseCase());
   sl.registerLazySingleton(() => GetPendingReviewUseCase());
+  sl.registerLazySingleton(() => RenameTagUseCase());
 
   //Observers
   sl.registerLazySingleton(() => ScreenTracker());

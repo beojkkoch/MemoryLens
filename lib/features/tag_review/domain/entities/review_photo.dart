@@ -51,6 +51,38 @@ class ReviewPhoto {
     ];
   }
 
+  /// Why a tag the photo already has is not taken (HU-18, CA3).
+  static const duplicateTagMessage = 'Esa etiqueta ya está en la foto';
+
+  /// Longest tag the catalog takes (etiqueta_nombre_largo).
+  static const maxTagLength = 50;
+
+  /// A tag as the account keeps it: lowercase, with no spaces at the ends
+  /// and single spaces between words, like guardar_analisis_foto writes it.
+  static String normalizeTag(String text) {
+    return text.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+  }
+
+  /// Whether the photo already has [tag], ignoring case and spaces.
+  bool hasTag(String tag) {
+    final wanted = normalizeTag(tag);
+    return tags.any((existing) => normalizeTag(existing) == wanted);
+  }
+
+  /// The same photo with [from] replaced by [to], in the same place, so the
+  /// chip does not move (HU-17).
+  ReviewPhoto withTagRenamed(String from, String to) {
+    final old = normalizeTag(from);
+    return ReviewPhoto(
+      id: id,
+      title: title,
+      thumbnailUrl: thumbnailUrl,
+      category: category,
+      invoice: invoice,
+      tags: [for (final tag in tags) normalizeTag(tag) == old ? to : tag],
+    );
+  }
+
   @override
   String toString() => 'ReviewPhoto($id, $title, $category, $tags)';
 }

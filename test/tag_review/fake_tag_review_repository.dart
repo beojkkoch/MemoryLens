@@ -20,6 +20,15 @@ class FakeTagReviewRepository implements TagReviewRepository {
   /// Every page asked, as (offset, limit).
   final List<(int, int)> pages = [];
 
+  /// Thrown by [renameTag] when set.
+  Object? renameError;
+
+  /// When set, [renameTag] waits for it.
+  Completer<void>? renameGate;
+
+  /// Every tag saved, as (photo id, from, to).
+  final List<(String, String, String)> renamed = [];
+
   @override
   Future<int> countPending() async {
     if (error != null) throw error!;
@@ -36,6 +45,17 @@ class FakeTagReviewRepository implements TagReviewRepository {
     if (error != null) throw error!;
     if (offset > 0 && pageError != null) throw pageError!;
     return photos.skip(offset).take(limit).toList();
+  }
+
+  /// Keeps the change, so loading the review again shows it.
+  @override
+  Future<String> renameTag(String photoId, String from, String to) async {
+    await renameGate?.future;
+    if (renameError != null) throw renameError!;
+    renamed.add((photoId, from, to));
+    final index = photos.indexWhere((photo) => photo.id == photoId);
+    if (index >= 0) photos[index] = photos[index].withTagRenamed(from, to);
+    return to;
   }
 }
 

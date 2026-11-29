@@ -1,16 +1,33 @@
 import 'package:flutter/material.dart';
 
 import 'package:memorylens/features/tag_review/domain/entities/review_photo.dart';
+import 'package:memorylens/features/tag_review/ui/widgets/editable_tag_chip.dart';
 import 'package:memorylens/features/tag_review/ui/widgets/tag_chip.dart';
 import 'package:memorylens/theme/app_theme.dart';
 
 /// A photo of the review: its image, its title and its tags as chips
 /// (HU-16, CA3). The first chip has the category and, for an invoice, its
-/// purchase type and total (CA4).
+/// purchase type and total (CA4); it is corrected in the detail of the photo
+/// (HU-30), so only the tags after it can be edited here (HU-17).
 class ReviewPhotoCard extends StatelessWidget {
   final ReviewPhoto photo;
 
-  const ReviewPhotoCard({super.key, required this.photo});
+  /// The tag of this photo being edited, if any.
+  final String? editingTag;
+
+  /// The person tapped [tag] to edit it.
+  final ValueChanged<String> onEditTag;
+
+  /// The person left [text] in the field of [tag].
+  final void Function(String tag, String text) onSubmitTag;
+
+  const ReviewPhotoCard({
+    super.key,
+    required this.photo,
+    required this.onEditTag,
+    required this.onSubmitTag,
+    this.editingTag,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +70,14 @@ class ReviewPhotoCard extends StatelessWidget {
                   children: [
                     if (summary != null)
                       TagChip(label: summary, highlighted: true),
-                    for (final tag in photo.otherTags) TagChip(label: tag),
+                    for (final tag in photo.otherTags)
+                      EditableTagChip(
+                        key: ValueKey('${photo.id}/$tag'),
+                        label: tag,
+                        editing: tag == editingTag,
+                        onEdit: () => onEditTag(tag),
+                        onSubmit: (text) => onSubmitTag(tag, text),
+                      ),
                   ],
                 ),
               ],

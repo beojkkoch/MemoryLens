@@ -16,3 +16,18 @@ class MoreReviewPhotosRequested extends TagReviewEvent {
     return 'MoreReviewPhotosRequested()';
   }
 }
+
+/// The person confirmed the new text of a tag, with Enter or by leaving the
+/// field (HU-17, CA2). Also sent by «Reintentar» after a failed save.
+class TagRenamed extends TagReviewEvent {
+  final String photoId;
+  final String from;
+  final String text;
+
+  TagRenamed(this.photoId, this.from, this.text);
+
+  @override
+  String toString() {
+    return 'TagRenamed($photoId, $from -> $text)';
+  }
+}
