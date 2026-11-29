@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:memorylens/features/error_handling/domain/entities/app_exception.dart';
 import 'package:memorylens/features/gallery_access/domain/entities/gallery_permission_status.dart';
@@ -12,6 +14,7 @@ import 'package:memorylens/features/memories/domain/usecases/count_analyzed_phot
 import 'package:memorylens/features/memories/domain/usecases/count_photos_usecase.dart';
 import 'package:memorylens/features/memories/domain/usecases/get_memories_usecase.dart';
 import 'package:memorylens/features/photo_analysis/domain/usecases/has_pending_analysis_usecase.dart';
+import 'package:memorylens/features/photo_capture/domain/usecases/sync_captured_photos_usecase.dart';
 import 'package:memorylens/features/memories/ui/bloc/memories_event.dart';
 import 'package:memorylens/features/memories/ui/bloc/memories_state.dart';
 import 'package:memorylens/injection_container.dart';
@@ -25,6 +28,9 @@ import 'package:memorylens/injection_container.dart';
 /// Once the gallery is connected, every time Recuerdos opens or the app comes
 /// back to the foreground the new photos of the device are imported and
 /// analyzed by themselves (HU-11).
+///
+/// The photos taken with the camera are uploaded in the background; when a
+/// run ends, the ones it analyzed join the timeline (HU-33 CA4).
 class MemoriesBloc extends Bloc<MemoriesEvent, MemoriesState> {
   final CountPhotosUseCase _countPhotos = sl();
   final GetMemoriesUseCase _getMemories = sl();
@@ -36,6 +42,8 @@ class MemoriesBloc extends Bloc<MemoriesEvent, MemoriesState> {
   final HasPendingAnalysisUseCase _hasPendingAnalysis = sl();
   final CountNewPhotosUseCase _countNewPhotos = sl();
   final ImportNewPhotosUseCase _importNewPhotos = sl();
+  final SyncCapturedPhotosUseCase _captures = sl();
+  late final StreamSubscription<DateTime> _capturesSaved;
 
   /// Set while new photos are looked for, so two openings in a row do not
   /// import the same photos twice.
@@ -50,6 +58,45 @@ class MemoriesBloc extends Bloc<MemoriesEvent, MemoriesState> {
     on<MemoriesResumed>(_onResumed);
     on<NewPhotosNoticeDismissed>(_onNoticeDismissed);
     on<MoreMemoriesRequested>(_onMoreRequested);
+    on<CapturedPhotosSaved>(_onCapturedPhotosSaved);
+    _capturesSaved = _captures.saved.listen(
+      (since) => add(CapturedPhotosSaved(since)),
+    );
+  }
+
+  @override
+  Future<void> close() async {
+    await _capturesSaved.cancel();
+    return super.close();
+  }
+
+  /// HU-33 CA4: the photos of the camera analyzed in the run show up under
+  /// their day, «Hoy» for a photo just taken. A person who had no photos
+  /// gets the whole timeline.
+  Future<void> _onCapturedPhotosSaved(
+    CapturedPhotosSaved event,
+    Emitter<MemoriesState> emit,
+  ) async {
+    if (state.status != MemoriesStatus.ready) return;
+    try {
+      final count = await _countPhotos();
+      final analyzedCount = await _countAnalyzed();
+      final timeline = state.timeline.photos.isEmpty
+          ? await _getMemories()
+          : await _getMemories.refresh(state.timeline, since: event.since);
+      if (emit.isDone) return;
+      emit(
+        state.copyWith(
+          photoCount: count,
+          analyzedCount: analyzedCount,
+          timeline: timeline,
+          errorMessage: state.errorMessage,
+        ),
+      );
+    } catch (e, stack) {
+      // The photos are saved; the next opening shows them.
+      if (!_isConnectionProblem(e)) addError(e, stack);
+    }
   }
 
   Future<void> _onStarted(
@@ -83,6 +130,8 @@ class MemoriesBloc extends Bloc<MemoriesEvent, MemoriesState> {
       );
       return;
     }
+    // Photos of the camera left in the queue go up now (HU-33 CA3).
+    unawaited(_captures());
     await _resumeImportIfPending(emit);
     if (state.access != GalleryAccess.granted) await _analyzeNewPhotos(emit);
   }
@@ -240,6 +289,7 @@ class MemoriesBloc extends Bloc<MemoriesEvent, MemoriesState> {
     MemoriesResumed event,
     Emitter<MemoriesState> emit,
   ) async {
+    unawaited(_captures());
     if (state.access != GalleryAccess.blocked) {
       if (state.access != GalleryAccess.granted) await _analyzeNewPhotos(emit);
       return;

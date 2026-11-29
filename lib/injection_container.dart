@@ -48,6 +48,18 @@ import 'package:memorylens/features/camera_access/domain/usecases/check_camera_a
 import 'package:memorylens/features/camera_access/domain/usecases/open_camera_settings_usecase.dart';
 import 'package:memorylens/features/camera_access/domain/usecases/request_camera_access_usecase.dart';
 import 'package:memorylens/features/connectivity/data/repository/connectivity_repository_impl.dart';
+import 'package:memorylens/features/photo_capture/data/repository/camera_roll_repository_impl.dart';
+import 'package:memorylens/features/photo_capture/data/repository/capture_queue_repository_impl.dart';
+import 'package:memorylens/features/photo_capture/data/repository/captured_photo_store_repository_impl.dart';
+import 'package:memorylens/features/photo_capture/data/source/camera_roll_data_source.dart';
+import 'package:memorylens/features/photo_capture/data/source/capture_queue_data_source.dart';
+import 'package:memorylens/features/photo_capture/data/source/captured_photo_file_data_source.dart';
+import 'package:memorylens/features/photo_capture/domain/repository/camera_roll_repository.dart';
+import 'package:memorylens/features/photo_capture/domain/repository/capture_queue_repository.dart';
+import 'package:memorylens/features/photo_capture/domain/repository/captured_photo_store_repository.dart';
+import 'package:memorylens/features/photo_capture/domain/usecases/save_captured_photo_usecase.dart';
+import 'package:memorylens/features/photo_capture/domain/usecases/sync_captured_photos_usecase.dart';
+import 'package:memorylens/features/photo_capture/domain/usecases/upload_captured_photos_usecase.dart';
 import 'package:memorylens/features/connectivity/data/source/connectivity_data_source.dart';
 import 'package:memorylens/features/connectivity/domain/repository/connectivity_repository.dart';
 import 'package:memorylens/features/connectivity/domain/usecases/watch_connectivity_usecase.dart';
@@ -117,6 +129,9 @@ void initDependencies() {
   sl.registerLazySingleton(() => SupabaseImportScanDataSource());
   sl.registerLazySingleton(() => SupabasePhotoAnalysisDataSource());
   sl.registerLazySingleton(() => CameraPermissionDataSource());
+  sl.registerLazySingleton(() => CameraRollDataSource());
+  sl.registerLazySingleton(() => CapturedPhotoFileDataSource());
+  sl.registerLazySingleton(() => CaptureQueueDataSource());
   sl.registerLazySingleton(() => SupabasePhotoDetailDataSource());
   sl.registerLazySingleton(() => SupabaseChatDataSource());
   sl.registerLazySingleton(() => SupabasePhotoSearchDataSource());
@@ -149,6 +164,15 @@ void initDependencies() {
   );
   sl.registerLazySingleton<CameraPermissionRepository>(
     () => CameraPermissionRepositoryImpl(),
+  );
+  sl.registerLazySingleton<CameraRollRepository>(
+    () => CameraRollRepositoryImpl(),
+  );
+  sl.registerLazySingleton<CapturedPhotoStoreRepository>(
+    () => CapturedPhotoStoreRepositoryImpl(),
+  );
+  sl.registerLazySingleton<CaptureQueueRepository>(
+    () => CaptureQueueRepositoryImpl(),
   );
   sl.registerLazySingleton<PhotoDetailRepository>(
     () => PhotoDetailRepositoryImpl(),
@@ -185,6 +209,10 @@ void initDependencies() {
   sl.registerLazySingleton(() => RequestCameraAccessUseCase());
   sl.registerLazySingleton(() => CheckCameraAccessUseCase());
   sl.registerLazySingleton(() => OpenCameraSettingsUseCase());
+  sl.registerLazySingleton(() => SaveCapturedPhotoUseCase());
+  sl.registerLazySingleton(() => UploadCapturedPhotosUseCase());
+  // A single one, so its runs never overlap (HU-33).
+  sl.registerLazySingleton(() => SyncCapturedPhotosUseCase());
   sl.registerLazySingleton(() => GetPhotoDetailUseCase());
   sl.registerLazySingleton(() => GetCategoriesUseCase());
   sl.registerLazySingleton(() => SavePhotoEditUseCase());

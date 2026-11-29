@@ -18,9 +18,16 @@ import 'package:memorylens/features/photo_analysis/domain/usecases/analyze_pendi
 import 'package:memorylens/features/photo_analysis/domain/usecases/has_pending_analysis_usecase.dart';
 import 'package:memorylens/features/photo_analysis/domain/usecases/retry_failed_photos_usecase.dart';
 import 'package:memorylens/features/photo_analysis/ui/bloc/photo_analysis_bloc.dart';
+import 'package:memorylens/features/photo_capture/domain/repository/camera_roll_repository.dart';
+import 'package:memorylens/features/photo_capture/domain/repository/capture_queue_repository.dart';
+import 'package:memorylens/features/photo_capture/domain/repository/captured_photo_store_repository.dart';
+import 'package:memorylens/features/photo_capture/domain/usecases/save_captured_photo_usecase.dart';
+import 'package:memorylens/features/photo_capture/domain/usecases/sync_captured_photos_usecase.dart';
+import 'package:memorylens/features/photo_capture/domain/usecases/upload_captured_photos_usecase.dart';
 import 'package:memorylens/injection_container.dart';
 
 import '../photo_analysis/fake_photo_analysis_repository.dart';
+import '../photo_capture/fake_photo_capture_repositories.dart';
 
 import 'fake_device_gallery_repository.dart';
 import 'fake_import_scan_repository.dart';
@@ -33,7 +40,10 @@ class GalleryImportFakes {
     : gallery = FakeDeviceGalleryRepository(),
       photos = FakePhotoImportRepository(log: log),
       scans = FakeImportScanRepository(log: log),
-      network = FakeNetworkRepository() {
+      network = FakeNetworkRepository(),
+      cameraRoll = FakeCameraRollRepository(),
+      captureFiles = FakeCapturedPhotoStoreRepository(),
+      captureQueue = FakeCaptureQueueRepository() {
     // The analysis sees as pending every photo the import registered. The
     // device id stands for the id of the row in foto.
     analysis = FakePhotoAnalysisRepository(importedIds: () => photos.imported);
@@ -46,6 +56,12 @@ class GalleryImportFakes {
   final FakeImportScanRepository scans;
   final FakeNetworkRepository network;
   late final FakePhotoAnalysisRepository analysis;
+
+  /// The photos of the camera (HU-33): the gallery they go to, their files
+  /// and the queue of the ones to upload.
+  final FakeCameraRollRepository cameraRoll;
+  final FakeCapturedPhotoStoreRepository captureFiles;
+  final FakeCaptureQueueRepository captureQueue;
 
   /// Every pause of the analysis (asked by the AI or before a retry), in order.
   final List<Duration> waits = [];
@@ -75,6 +91,13 @@ GalleryImportFakes registerGalleryImportFakes() {
   // registers.
   sl.registerLazySingleton(() => CountNewPhotosUseCase());
   sl.registerLazySingleton(() => ImportNewPhotosUseCase());
+  // HU-33: the photos of the camera go up with the same storage.
+  sl.registerSingleton<CameraRollRepository>(fakes.cameraRoll);
+  sl.registerSingleton<CapturedPhotoStoreRepository>(fakes.captureFiles);
+  sl.registerSingleton<CaptureQueueRepository>(fakes.captureQueue);
+  sl.registerLazySingleton(() => SaveCapturedPhotoUseCase());
+  sl.registerLazySingleton(() => UploadCapturedPhotosUseCase());
+  sl.registerLazySingleton(() => SyncCapturedPhotosUseCase());
   return fakes;
 }
 

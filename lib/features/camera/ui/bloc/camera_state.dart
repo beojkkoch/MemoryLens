@@ -23,19 +23,25 @@ class CameraState {
   /// Friendly text when something failed, like opening the settings.
   final String? errorMessage;
 
-  /// Temporary file of the last photo taken. HU-33 saves and uploads it.
+  /// Temporary file of the last photo taken, before it is saved (HU-33).
   final String? lastPhotoPath;
 
-  /// Goes up with every failed capture, so the screen tells each one apart
-  /// even when the message is the same (HU-32 CA4).
-  final int captureFailures;
+  /// Photos taken in this camera session that made it to the gallery and to
+  /// the queue of photos to upload (HU-33).
+  final int savedPhotos;
+
+  /// Goes up with every message for the person (a failed capture, a photo
+  /// that could not be saved), so the screen shows each one even when the
+  /// text repeats (HU-32 CA4).
+  final int noticeCount;
 
   const CameraState({
     this.access = CameraAccess.requesting,
     this.lens = CameraLens.back,
     this.errorMessage,
     this.lastPhotoPath,
-    this.captureFailures = 0,
+    this.savedPhotos = 0,
+    this.noticeCount = 0,
   });
 
   /// [errorMessage] is cleared unless it is passed again.
@@ -44,14 +50,16 @@ class CameraState {
     CameraLens? lens,
     String? errorMessage,
     String? lastPhotoPath,
-    int? captureFailures,
+    int? savedPhotos,
+    int? noticeCount,
   }) {
     return CameraState(
       access: access ?? this.access,
       lens: lens ?? this.lens,
       errorMessage: errorMessage,
       lastPhotoPath: lastPhotoPath ?? this.lastPhotoPath,
-      captureFailures: captureFailures ?? this.captureFailures,
+      savedPhotos: savedPhotos ?? this.savedPhotos,
+      noticeCount: noticeCount ?? this.noticeCount,
     );
   }
 
@@ -59,6 +67,6 @@ class CameraState {
   String toString() {
     return 'CameraState(access: ${access.name}, lens: ${lens.name}, '
         'errorMessage: $errorMessage, lastPhotoPath: $lastPhotoPath, '
-        'captureFailures: $captureFailures)';
+        'savedPhotos: $savedPhotos, noticeCount: $noticeCount)';
   }
 }

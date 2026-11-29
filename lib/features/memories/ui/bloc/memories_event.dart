@@ -65,3 +65,16 @@ class NewPhotosNoticeDismissed extends MemoriesEvent {
     return 'NewPhotosNoticeDismissed()';
   }
 }
+
+/// Photos taken with the camera were uploaded and analyzed in a run that
+/// started at [since] (HU-33 CA4).
+class CapturedPhotosSaved extends MemoriesEvent {
+  final DateTime since;
+
+  CapturedPhotosSaved(this.since);
+
+  @override
+  String toString() {
+    return 'CapturedPhotosSaved($since)';
+  }
+}

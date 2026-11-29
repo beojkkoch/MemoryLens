@@ -9,6 +9,7 @@ import 'package:memorylens/features/error_handling/domain/usecases/report_error_
 import 'package:memorylens/features/error_handling/ui/global_error_handlers.dart';
 import 'package:memorylens/features/error_handling/ui/observers/error_bloc_observer.dart';
 import 'package:memorylens/features/error_handling/ui/observers/screen_tracker.dart';
+import 'package:memorylens/features/photo_capture/domain/usecases/sync_captured_photos_usecase.dart';
 import 'package:memorylens/injection_container.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -67,6 +68,9 @@ Future<void> main() async {
       ),
     );
   }
+  // The photos of the camera left in the queue go up when there is
+  // connection (HU-33 CA3).
+  sl<SyncCapturedPhotosUseCase>().start();
   runApp(const App());
 }
 

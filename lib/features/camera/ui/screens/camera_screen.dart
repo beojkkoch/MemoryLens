@@ -90,12 +90,13 @@ class _CameraScreenState extends State<CameraScreen>
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) CameraScreen.goHome(context);
       },
-      // A failed capture tells the person and leaves the shutter ready for
-      // another try (HU-32 CA4). The message floats above the bottom bar so
+      // A failed capture (HU-32 CA4) or a photo that could not be saved
+      // (HU-33) tells the person and leaves the shutter ready for another
+      // try. The message floats above the bottom bar so
       // it never covers the shutter.
       child: BlocListener<CameraBloc, CameraState>(
         listenWhen: (previous, current) =>
-            current.captureFailures > previous.captureFailures,
+            current.noticeCount > previous.noticeCount,
         listener: (context, state) {
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
