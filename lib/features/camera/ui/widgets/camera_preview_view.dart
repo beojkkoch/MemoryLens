@@ -4,22 +4,24 @@ import 'package:flutter/material.dart';
 import 'package:memorylens/features/camera/ui/bloc/camera_state.dart';
 import 'package:memorylens/theme/app_theme.dart';
 
-/// Live image of the chosen camera, filling the screen, with [overlay] (the
-/// frame and the controls) on top once the image is live. Only built once the
-/// permission is granted.
+/// Live image of the chosen camera, filling the screen, with the layer built
+/// by [layerBuilder] (the sweep, the frame and the controls) on top once the
+/// image is live. Only built once the permission is granted.
+///
+/// The layer gets the function that takes a photo with this camera (HU-32).
 ///
 /// The camera is released when the app leaves the foreground and opened again
 /// when it comes back, as the camera plugin asks for. If it cannot be opened
 /// a message replaces the black preview, with a way back home.
 class CameraPreviewView extends StatefulWidget {
   final CameraLens lens;
-  final Widget overlay;
+  final Widget Function(Future<String> Function() takePicture) layerBuilder;
   final Function() onGoHome;
 
   const CameraPreviewView({
     super.key,
     required this.lens,
-    required this.overlay,
+    required this.layerBuilder,
     required this.onGoHome,
   });
 
@@ -89,9 +91,11 @@ class _CameraPreviewViewState extends State<CameraPreviewView>
         (camera) => camera.lensDirection == wanted,
         orElse: () => cameras.first,
       );
+      // The best resolution the camera has: the photos keep its quality
+      // (HU-32 CA1).
       controller = CameraController(
         camera,
-        ResolutionPreset.high,
+        ResolutionPreset.max,
         enableAudio: false,
       );
       await controller.initialize();
@@ -105,6 +109,16 @@ class _CameraPreviewViewState extends State<CameraPreviewView>
       if (!mounted || generation != _generation) return;
       setState(() => _error = _failedMessage);
     }
+  }
+
+  /// Saves the photo in a temporary file and returns its path.
+  Future<String> _takePicture() async {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) {
+      throw CameraException('notReady', 'The camera is not open.');
+    }
+    final file = await controller.takePicture();
+    return file.path;
   }
 
   void _release() {
@@ -143,7 +157,7 @@ class _CameraPreviewViewState extends State<CameraPreviewView>
             ),
           ),
         ),
-        widget.overlay,
+        widget.layerBuilder(_takePicture),
       ],
     );
   }

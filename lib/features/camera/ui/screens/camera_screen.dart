@@ -7,11 +7,18 @@ import 'package:memorylens/features/camera/ui/bloc/camera_state.dart';
 import 'package:memorylens/features/camera/ui/widgets/camera_controls_overlay.dart';
 import 'package:memorylens/features/camera/ui/widgets/camera_permission_notice.dart';
 import 'package:memorylens/features/camera/ui/widgets/camera_preview_view.dart';
+import 'package:memorylens/features/camera/ui/widgets/capture_layer.dart';
 import 'package:memorylens/theme/app_theme.dart';
 
-/// Builds the live preview of [lens] with [overlay] on top once it is live.
+/// Builds the live preview of [lens], with the layer of [layerBuilder] on top
+/// once it is live. The preview hands the layer the function that takes a
+/// photo.
 typedef CameraPreviewBuilder =
-    Widget Function(CameraLens lens, Widget overlay, Function() onGoHome);
+    Widget Function(
+      CameraLens lens,
+      Widget Function(Future<String> Function() takePicture) layerBuilder,
+      Function() onGoHome,
+    );
 
 /// Full-screen camera (HU-31). Shows the live preview with its controls when
 /// the permission is granted and explains what is going on when it is not
@@ -24,10 +31,14 @@ class CameraScreen extends StatefulWidget {
 
   static Widget _defaultPreview(
     CameraLens lens,
-    Widget overlay,
+    Widget Function(Future<String> Function() takePicture) layerBuilder,
     Function() onGoHome,
   ) {
-    return CameraPreviewView(lens: lens, overlay: overlay, onGoHome: onGoHome);
+    return CameraPreviewView(
+      lens: lens,
+      layerBuilder: layerBuilder,
+      onGoHome: onGoHome,
+    );
   }
 
   /// Leaves the camera for Recuerdos, also when it was opened as the only
@@ -79,13 +90,31 @@ class _CameraScreenState extends State<CameraScreen>
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) CameraScreen.goHome(context);
       },
-      child: BlocBuilder<CameraBloc, CameraState>(
-        builder: (context, state) {
-          return Scaffold(
-            backgroundColor: Colors.black,
-            body: _body(context, state),
-          );
+      // A failed capture tells the person and leaves the shutter ready for
+      // another try (HU-32 CA4). The message floats above the bottom bar so
+      // it never covers the shutter.
+      child: BlocListener<CameraBloc, CameraState>(
+        listenWhen: (previous, current) =>
+            current.captureFailures > previous.captureFailures,
+        listener: (context, state) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(state.errorMessage ?? ''),
+                behavior: SnackBarBehavior.floating,
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 140),
+              ),
+            );
         },
+        child: BlocBuilder<CameraBloc, CameraState>(
+          builder: (context, state) {
+            return Scaffold(
+              backgroundColor: Colors.black,
+              body: _body(context, state),
+            );
+          },
+        ),
       ),
     );
   }
@@ -98,14 +127,24 @@ class _CameraScreenState extends State<CameraScreen>
           child: CircularProgressIndicator(color: AppColors.primaryForeground),
         );
       case CameraAccess.granted:
+        final bloc = context.read<CameraBloc>();
         return widget.previewBuilder(
           state.lens,
-          CameraControlsOverlay(
-            onClose: goHome,
-            onSwitchLens: () =>
-                context.read<CameraBloc>().add(CameraLensSwitched()),
-            // The gallery of Memory Lens is Recuerdos.
-            onOpenGallery: goHome,
+          (takePicture) => CaptureLayer(
+            takePicture: takePicture,
+            onCaptured: (path) => bloc.add(CameraPhotoCaptured(path)),
+            onFailed: (error, stack) =>
+                bloc.add(CameraCaptureFailed(error, stack)),
+            overlayBuilder: (onShutter) => CameraControlsOverlay(
+              onClose: goHome,
+              // The camera cannot change while a photo is being taken.
+              onSwitchLens: onShutter == null
+                  ? null
+                  : () => bloc.add(CameraLensSwitched()),
+              // The gallery of Memory Lens is Recuerdos.
+              onOpenGallery: goHome,
+              onShutter: onShutter,
+            ),
           ),
           goHome,
         );

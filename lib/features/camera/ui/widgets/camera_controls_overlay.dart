@@ -8,10 +8,12 @@ import 'package:memorylens/theme/app_theme.dart';
 /// gallery and the shutter (CA5).
 class CameraControlsOverlay extends StatelessWidget {
   final Function() onClose;
-  final Function() onSwitchLens;
+
+  /// Null while a photo is being taken: the camera cannot change then.
+  final Function()? onSwitchLens;
   final Function() onOpenGallery;
 
-  /// Null while the shutter does nothing yet (the capture is HU-32).
+  /// Null while a photo is being taken (HU-32 CA3).
   final Function()? onShutter;
 
   const CameraControlsOverlay({
@@ -118,7 +120,7 @@ class _CornersPainter extends CustomPainter {
 
 class _TopBar extends StatelessWidget {
   final Function() onClose;
-  final Function() onSwitchLens;
+  final Function()? onSwitchLens;
 
   const _TopBar({required this.onClose, required this.onSwitchLens});
 
@@ -155,8 +157,9 @@ class _TopBar extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.cameraswitch_outlined),
             color: AppColors.primaryForeground,
+            disabledColor: AppColors.primaryForeground.withValues(alpha: 0.4),
             tooltip: 'Cambiar cámara',
-            onPressed: () => onSwitchLens(),
+            onPressed: onSwitchLens == null ? null : () => onSwitchLens!(),
           ),
         ],
       ),
@@ -197,31 +200,38 @@ class _BottomBar extends StatelessWidget {
   }
 }
 
-/// Big round button that takes the photo.
+/// Big round button that takes the photo. Dimmed while it is off.
 class ShutterButton extends StatelessWidget {
   final Function()? onPressed;
 
   const ShutterButton({super.key, this.onPressed});
 
+  bool get enabled => onPressed != null;
+
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
+      enabled: enabled,
       label: 'Tomar foto',
       child: GestureDetector(
-        onTap: onPressed == null ? null : () => onPressed!(),
-        child: Container(
-          width: 76,
-          height: 76,
-          padding: const EdgeInsets.all(5),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: AppColors.primaryForeground, width: 4),
-          ),
-          child: const DecoratedBox(
+        onTap: enabled ? () => onPressed!() : null,
+        child: AnimatedOpacity(
+          opacity: enabled ? 1 : 0.5,
+          duration: const Duration(milliseconds: 120),
+          child: Container(
+            width: 76,
+            height: 76,
+            padding: const EdgeInsets.all(5),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: AppColors.primaryForeground,
+              border: Border.all(color: AppColors.primaryForeground, width: 4),
+            ),
+            child: const DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.primaryForeground,
+              ),
             ),
           ),
         ),

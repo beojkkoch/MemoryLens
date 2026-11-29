@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +8,7 @@ import 'package:memorylens/features/camera/ui/bloc/camera_event.dart';
 import 'package:memorylens/features/camera/ui/bloc/camera_state.dart';
 import 'package:memorylens/features/camera/ui/screens/camera_screen.dart';
 import 'package:memorylens/features/camera/ui/widgets/camera_controls_overlay.dart';
+import 'package:memorylens/features/camera/ui/widgets/capture_layer.dart';
 import 'package:memorylens/features/camera_access/domain/entities/camera_permission_status.dart';
 import 'package:memorylens/injection_container.dart';
 
@@ -23,10 +26,34 @@ void main() {
   /// Lens the stand-in preview was last built for.
   CameraLens? shownLens;
 
+  /// What the stand-in camera does when the shutter is pressed.
+  late Future<String> Function() takePicture;
+  late int takeCalls;
+
   setUp(() async {
     permission = await registerCameraFakes();
     shownLens = null;
+    takeCalls = 0;
+    takePicture = () async => '/tmp/photo-$takeCalls.jpg';
   });
+
+  /// The stand-in preview: a box plus the layer, with the fake camera.
+  Widget fakePreview(
+    CameraLens lens,
+    Widget Function(Future<String> Function()) layerBuilder,
+  ) {
+    shownLens = lens;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const SizedBox(key: previewKey),
+        layerBuilder(() {
+          takeCalls++;
+          return takePicture();
+        }),
+      ],
+    );
+  }
 
   /// Opens the camera on top of a stand-in home, like from Recuerdos.
   Future<void> pumpCamera(WidgetTester tester) async {
@@ -48,16 +75,8 @@ void main() {
           '/camara': (_) => BlocProvider(
             create: (_) => sl<CameraBloc>()..add(CameraStarted()),
             child: CameraScreen(
-              previewBuilder: (lens, overlay, _) {
-                shownLens = lens;
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    const SizedBox(key: previewKey),
-                    overlay,
-                  ],
-                );
-              },
+              previewBuilder: (lens, layerBuilder, _) =>
+                  fakePreview(lens, layerBuilder),
             ),
           ),
         },
@@ -185,7 +204,10 @@ void main() {
             '/recuerdos': (_) => const Scaffold(body: Text('Recuerdos')),
             '/camara': (_) => BlocProvider(
               create: (_) => sl<CameraBloc>()..add(CameraStarted()),
-              child: CameraScreen(previewBuilder: (_, overlay, _) => overlay),
+              child: CameraScreen(
+                previewBuilder: (lens, layerBuilder, _) =>
+                    fakePreview(lens, layerBuilder),
+              ),
             ),
           },
         ),
@@ -196,6 +218,160 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Recuerdos'), findsOneWidget);
+    });
+  });
+
+  group('take a photo (HU-32)', () {
+    final shutter = find.byType(ShutterButton);
+    final sweep = find.byKey(captureSweepKey);
+
+    bool shutterEnabled(WidgetTester tester) {
+      return tester.widget<ShutterButton>(shutter).enabled;
+    }
+
+    CameraState cameraState(WidgetTester tester) {
+      return tester.element(find.byType(CameraScreen)).read<CameraBloc>().state;
+    }
+
+    /// Lets the half-second sweep finish: it ends once a bit more than its
+    /// duration has gone by.
+    Future<void> finishSweep(WidgetTester tester) async {
+      await tester.pump(
+        CaptureLayer.sweepDuration + const Duration(milliseconds: 20),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('CA1: the shutter takes the photo with one tap', (
+      tester,
+    ) async {
+      await pumpCamera(tester);
+
+      await tester.tap(shutter);
+      await tester.pump();
+      await finishSweep(tester);
+
+      expect(takeCalls, 1);
+      expect(cameraState(tester).lastPhotoPath, '/tmp/photo-1.jpg');
+    });
+
+    testWidgets('CA2: a sweep of half a second runs over the image', (
+      tester,
+    ) async {
+      await pumpCamera(tester);
+      expect(sweep, findsNothing);
+
+      // The first frame after the tap starts the sweep.
+      await tester.tap(shutter);
+      await tester.pump();
+      expect(sweep, findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(sweep, findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(sweep, findsNothing);
+    });
+
+    testWidgets('CA3: the shutter is off during the sweep, then back on', (
+      tester,
+    ) async {
+      await pumpCamera(tester);
+      expect(shutterEnabled(tester), isTrue);
+
+      await tester.tap(shutter);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(shutterEnabled(tester), isFalse);
+      await tester.tap(shutter);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(takeCalls, 1);
+
+      await finishSweep(tester);
+      expect(shutterEnabled(tester), isTrue);
+
+      await tester.tap(shutter);
+      await tester.pump();
+      await finishSweep(tester);
+      expect(takeCalls, 2);
+      expect(cameraState(tester).lastPhotoPath, '/tmp/photo-2.jpg');
+    });
+
+    testWidgets('CA3: a capture slower than the sweep keeps it off', (
+      tester,
+    ) async {
+      final slow = Completer<String>();
+      takePicture = () => slow.future;
+      await pumpCamera(tester);
+
+      await tester.tap(shutter);
+      await tester.pump();
+      await finishSweep(tester);
+      expect(shutterEnabled(tester), isFalse);
+
+      slow.complete('/tmp/slow.jpg');
+      await tester.pump();
+      await tester.pump();
+      expect(shutterEnabled(tester), isTrue);
+      expect(cameraState(tester).lastPhotoPath, '/tmp/slow.jpg');
+    });
+
+    testWidgets('the camera cannot switch while a photo is taken', (
+      tester,
+    ) async {
+      await pumpCamera(tester);
+
+      await tester.tap(shutter);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.byTooltip('Cambiar cámara'));
+      await finishSweep(tester);
+
+      expect(shownLens, CameraLens.back);
+    });
+
+    testWidgets('CA4: a failure shows a message and allows another try', (
+      tester,
+    ) async {
+      takePicture = () async => throw Exception('camera busy');
+      await pumpCamera(tester);
+
+      await tester.tap(shutter);
+      await tester.pump();
+      await finishSweep(tester);
+
+      expect(find.text(CameraBloc.captureFailedMessage), findsOneWidget);
+      expect(find.textContaining('camera busy'), findsNothing);
+      expect(shutterEnabled(tester), isTrue);
+      // The message does not cover the shutter.
+      final message = tester.getRect(
+        find.text(CameraBloc.captureFailedMessage),
+      );
+      expect(message.bottom, lessThan(tester.getRect(shutter).top));
+      expect(cameraState(tester).lastPhotoPath, isNull);
+
+      takePicture = () async => '/tmp/retry.jpg';
+      await tester.tap(shutter);
+      await tester.pump();
+      await finishSweep(tester);
+
+      expect(cameraState(tester).lastPhotoPath, '/tmp/retry.jpg');
+    });
+
+    testWidgets('CA4: each failure shows its message again', (tester) async {
+      takePicture = () async => throw Exception('camera busy');
+      await pumpCamera(tester);
+
+      for (var i = 0; i < 2; i++) {
+        ScaffoldMessenger.of(
+          tester.element(find.byType(CameraScreen)),
+        ).clearSnackBars();
+        await tester.pumpAndSettle();
+        expect(find.text(CameraBloc.captureFailedMessage), findsNothing);
+
+        await tester.tap(shutter);
+        await tester.pump();
+        await finishSweep(tester);
+        expect(find.text(CameraBloc.captureFailedMessage), findsOneWidget);
+      }
     });
   });
 }

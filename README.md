@@ -203,7 +203,11 @@ Se abre a pantalla completa con el botón de cámara de Recuerdos (`/camara`).
   - En iOS, cambiar el permiso de cámara en Ajustes hace que el sistema cierre la app. Al volver a abrirla y entrar a la cámara se ve la vista previa.
 - **Vista previa (HU-31):** la imagen en vivo de la **cámara trasera**, recortada para llenar la pantalla. Encima se ven un **marco de enfoque** centrado y un degradado oscuro arriba y abajo para que los controles se lean bien. Los controles aparecen solo cuando la imagen ya está en vivo.
   - **Barra superior:** **X** (*«Cerrar cámara»*), el indicador **AUTO** y **Cambiar cámara**, que alterna entre la trasera y la delantera. Si el dispositivo tiene una sola cámara, sigue usando esa.
-  - **Barra inferior:** el acceso a la galería (*«Ir a la galería»*), que lleva a Recuerdos, y el **obturador**, que por ahora no captura nada: tomar la foto llega con HU-32, y guardarla y analizarla con HU-33.
+  - **Barra inferior:** el acceso a la galería (*«Ir a la galería»*), que lleva a Recuerdos, y el **obturador** (*«Tomar foto»*).
+- **Tomar la foto (HU-32):** un toque al obturador captura la foto con la mejor resolución de la cámara (`ResolutionPreset.max`). Sobre la imagen corre un barrido de luz de medio segundo (`CaptureLayer.sweepDuration`).
+  - Desde el toque, el obturador y **Cambiar cámara** quedan deshabilitados (el obturador se ve atenuado) hasta que terminan el barrido y la captura. Si la captura tarda más que el barrido, siguen deshabilitados hasta que termina. Así un doble toque nunca toma dos fotos, y la cámara no cambia en medio de una captura.
+  - Si la captura falla, aparece *«No se pudo tomar la foto. Inténtalo de nuevo.»* flotando sobre la barra inferior, sin tapar el obturador, que vuelve a estar disponible. El error técnico va al registro del equipo.
+  - La foto queda en un archivo temporal, y su ruta se guarda en `CameraState.lastPhotoPath`. Guardarla en la galería, subirla y analizarla llega con HU-33.
 - **Cerrar:** la **X** y el botón de volver del dispositivo cierran la cámara y vuelven a Recuerdos. Si la cámara se abrió como única pantalla, abren Recuerdos en vez de salir de la app.
 - **La cámara se libera** cuando la app pasa a segundo plano y se vuelve a abrir al regresar. Si no se puede abrir, se ve *«No se pudo abrir la cámara.»* con **Reintentar** y **Volver al inicio**.
 
@@ -288,7 +292,7 @@ lib/
     camera_access/
       domain/            estado del permiso de cámara (concedido, negado, bloqueado), contrato y casos de uso para pedirlo, revisarlo y abrir ajustes
       data/              permission_handler detrás de un data source
-    camera/ui/           CameraBloc (permiso y cámara trasera o delantera), pantalla de cámara, vista previa en vivo, marco, barras y aviso de permiso negado
+    camera/ui/           CameraBloc (permiso, cámara trasera o delantera y última foto), pantalla de cámara, vista previa en vivo, CaptureLayer (captura y barrido), marco, barras y aviso de permiso negado
     memories/
       domain/            línea de tiempo (grupos por día), conteos y caso de uso para cargar las fotos analizadas por páginas
       data/              fotos analizadas de la tabla `foto` con miniaturas firmadas
@@ -326,4 +330,4 @@ lib/
 
 Y prueba el chat de búsqueda: que la pregunta se envía con el botón y con Enter y no se envían textos vacíos, que *«Pensando…»* dura hasta la respuesta y bloquea un segundo envío, que cada mensaje se guarda en orden con sus fotos y que si el guardado falla se conserva y se reintenta, que una conversación nueva vacía no llega al historial, y que el panel lista, abre y elimina conversaciones (incluida la abierta).
 
-Y prueba la cámara: que el botón de Recuerdos la abre y no tapa la cuadrícula, que el permiso negado muestra el mensaje sin **Abrir ajustes** y el bloqueado sí, que **Volver al inicio**, la **X** y el botón de volver regresan a Recuerdos, que al volver de los ajustes con el permiso activado aparece la vista previa, que arranca con la cámara trasera y alterna con la delantera, y que se ven el marco y las dos barras.
+Y prueba la cámara: que el botón de Recuerdos la abre y no tapa la cuadrícula, que el permiso negado muestra el mensaje sin **Abrir ajustes** y el bloqueado sí, que **Volver al inicio**, la **X** y el botón de volver regresan a Recuerdos, que al volver de los ajustes con el permiso activado aparece la vista previa, que arranca con la cámara trasera y alterna con la delantera, y que se ven el marco y las dos barras. Para la captura prueba que un toque toma la foto, que el barrido dura medio segundo, que el obturador se deshabilita mientras dura (y mientras siga la captura, aunque tarde más) y no toma dos fotos, que la cámara no cambia en medio de una captura, y que un fallo muestra el mensaje sin tapar el obturador y deja intentarlo de nuevo.

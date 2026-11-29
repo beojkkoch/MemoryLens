@@ -108,4 +108,24 @@ void main() {
 
     expect(bloc.state.lens, CameraLens.back);
   });
+
+  test('a photo taken keeps its path for HU-33', () async {
+    await send([CameraStarted(), CameraPhotoCaptured('/tmp/a.jpg')]);
+
+    expect(bloc.state.lastPhotoPath, '/tmp/a.jpg');
+    expect(bloc.state.errorMessage, isNull);
+  });
+
+  test('a failed capture gives a message and counts each failure', () async {
+    await send([
+      CameraStarted(),
+      CameraCaptureFailed(Exception('busy'), StackTrace.current),
+    ]);
+    expect(bloc.state.errorMessage, CameraBloc.captureFailedMessage);
+    expect(bloc.state.captureFailures, 1);
+
+    await send([CameraCaptureFailed(Exception('busy'), StackTrace.current)]);
+    expect(bloc.state.captureFailures, 2);
+    expect(bloc.state.access, CameraAccess.granted);
+  });
 }

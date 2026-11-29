@@ -9,7 +9,8 @@ import 'package:memorylens/features/error_handling/domain/entities/app_exception
 import 'package:memorylens/injection_container.dart';
 
 /// Decides whether the camera screen shows the preview or explains why it
-/// cannot (HU-34), and which camera the preview uses (HU-31).
+/// cannot (HU-34), which camera the preview uses (HU-31) and the photos the
+/// shutter takes (HU-32).
 ///
 /// When the person comes back to the app the permission is read again, so
 /// turning it on in the settings brings the preview without restarting the
@@ -25,6 +26,27 @@ class CameraBloc extends Bloc<CameraEvent, CameraState> {
     on<CameraSettingsRequested>(_onSettingsRequested);
     on<CameraResumed>(_onResumed);
     on<CameraLensSwitched>(_onLensSwitched);
+    on<CameraPhotoCaptured>(_onPhotoCaptured);
+    on<CameraCaptureFailed>(_onCaptureFailed);
+  }
+
+  static const captureFailedMessage =
+      'No se pudo tomar la foto. Inténtalo de nuevo.';
+
+  void _onPhotoCaptured(CameraPhotoCaptured event, Emitter<CameraState> emit) {
+    emit(state.copyWith(lastPhotoPath: event.path));
+  }
+
+  /// The team hears about it; the person gets a message and can press the
+  /// shutter again (HU-32 CA4).
+  void _onCaptureFailed(CameraCaptureFailed event, Emitter<CameraState> emit) {
+    addError(event.error, event.stackTrace);
+    emit(
+      state.copyWith(
+        errorMessage: captureFailedMessage,
+        captureFailures: state.captureFailures + 1,
+      ),
+    );
   }
 
   void _onLensSwitched(CameraLensSwitched event, Emitter<CameraState> emit) {
