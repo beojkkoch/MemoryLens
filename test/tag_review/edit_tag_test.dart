@@ -11,6 +11,8 @@ import 'package:memorylens/features/tag_review/domain/entities/review_photo.dart
 import 'package:memorylens/features/tag_review/domain/repository/tag_review_repository.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/count_pending_review_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/get_pending_review_usecase.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/add_tag_usecase.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/remove_tag_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/rename_tag_usecase.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_bloc.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_event.dart';
@@ -42,6 +44,8 @@ void main() {
     sl.registerLazySingleton(() => CountPendingReviewUseCase());
     sl.registerLazySingleton(() => GetPendingReviewUseCase());
     sl.registerLazySingleton(() => RenameTagUseCase());
+    sl.registerLazySingleton(() => AddTagUseCase());
+    sl.registerLazySingleton(() => RemoveTagUseCase());
     sl.registerFactory(() => TagReviewBloc());
   });
 
@@ -141,24 +145,20 @@ void main() {
       final bloc = await readyBloc();
 
       bloc.add(TagRenamed('perro', 'parque', 'playa'));
-      final failed = await bloc.stream.firstWhere(
-        (s) => s.renameFailure != null,
-      );
+      final failed = await bloc.stream.firstWhere((s) => s.tagFailure != null);
 
       expect(tagsOf(failed), ['perro', 'parque', 'pelota']);
-      expect(failed.renameFailure!.message, 'No pudimos guardar la etiqueta');
-      expect(failed.renameFailure!.canRetry, isTrue);
-      expect(failed.renameFailure!.to, 'playa');
+      expect(failed.tagFailure!.message, 'No pudimos guardar la etiqueta');
+      expect(failed.tagFailure!.canRetry, isTrue);
+      final retry = failed.tagFailure!.retry as TagRenamed;
+      expect(
+        (retry.photoId, retry.from, retry.text),
+        ('perro', 'parque', 'playa'),
+      );
 
       // «Reintentar» sends the same text again.
       photos.renameError = null;
-      bloc.add(
-        TagRenamed(
-          failed.renameFailure!.photoId,
-          failed.renameFailure!.from,
-          failed.renameFailure!.to,
-        ),
-      );
+      bloc.add(retry);
       await bloc.stream.first;
       await Future<void>.delayed(Duration.zero);
 
@@ -174,8 +174,8 @@ void main() {
       final failed = await bloc.stream.first;
 
       expect(tagsOf(failed), ['perro', 'parque', 'pelota']);
-      expect(failed.renameFailure!.message, 'Esa etiqueta ya está en la foto');
-      expect(failed.renameFailure!.canRetry, isFalse);
+      expect(failed.tagFailure!.message, 'Esa etiqueta ya está en la foto');
+      expect(failed.tagFailure!.canRetry, isFalse);
       expect(photos.renamed, isEmpty);
       await bloc.close();
     });
@@ -202,7 +202,7 @@ void main() {
       await bloc.stream.firstWhere((s) => tagsOf(s).contains('balón'));
       photos.renameGate!.complete();
       await bloc.stream.firstWhere(
-        (s) => s.renameFailure != null && !tagsOf(s).contains('playa'),
+        (s) => s.tagFailure != null && !tagsOf(s).contains('playa'),
       );
       await Future<void>.delayed(Duration.zero);
 

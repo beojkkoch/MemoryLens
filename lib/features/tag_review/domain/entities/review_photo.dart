@@ -54,6 +54,14 @@ class ReviewPhoto {
   /// Why a tag the photo already has is not taken (HU-18, CA3).
   static const duplicateTagMessage = 'Esa etiqueta ya está en la foto';
 
+  /// Why a tag is not added to a photo that is at the limit (HU-18, CA4).
+  static const tooManyTagsMessage =
+      'Esta foto ya tiene 10 etiquetas, el máximo';
+
+  /// Most tags a photo shows (HU-18, CA4). agregar_etiqueta_foto checks it
+  /// too.
+  static const maxTags = 10;
+
   /// Longest tag the catalog takes (etiqueta_nombre_largo).
   static const maxTagLength = 50;
 
@@ -69,17 +77,57 @@ class ReviewPhoto {
     return tags.any((existing) => normalizeTag(existing) == wanted);
   }
 
+  /// Whether one more tag fits. The purchase type of an invoice does not
+  /// count, because it shows in the chip of the invoice (HU-18, CA4).
+  bool get canAddTag => otherTags.length < maxTags;
+
   /// The same photo with [from] replaced by [to], in the same place, so the
   /// chip does not move (HU-17).
   ReviewPhoto withTagRenamed(String from, String to) {
     final old = normalizeTag(from);
+    return _withTags([
+      for (final tag in tags) normalizeTag(tag) == old ? to : tag,
+    ]);
+  }
+
+  /// The same photo with [tag] after the others (HU-18, CA2).
+  ReviewPhoto withTagAdded(String tag) {
+    return _withTags([...tags, tag]);
+  }
+
+  /// The same photo without [tag] (HU-18, CA5). It can be left with none
+  /// (CA7).
+  ReviewPhoto withTagRemoved(String tag) {
+    final removed = normalizeTag(tag);
+    return _withTags([
+      for (final existing in tags)
+        if (normalizeTag(existing) != removed) existing,
+    ]);
+  }
+
+  /// The same photo with [tag] back at [index] of [tags], where it was
+  /// before it was removed (HU-18, CA6).
+  ReviewPhoto withTagRestored(String tag, int index) {
+    if (hasTag(tag)) return this;
+    final restored = [...tags];
+    restored.insert(index.clamp(0, restored.length), tag);
+    return _withTags(restored);
+  }
+
+  /// Where [tag] is in [tags], or -1.
+  int indexOfTag(String tag) {
+    final wanted = normalizeTag(tag);
+    return tags.indexWhere((existing) => normalizeTag(existing) == wanted);
+  }
+
+  ReviewPhoto _withTags(List<String> tags) {
     return ReviewPhoto(
       id: id,
       title: title,
       thumbnailUrl: thumbnailUrl,
       category: category,
       invoice: invoice,
-      tags: [for (final tag in tags) normalizeTag(tag) == old ? to : tag],
+      tags: tags,
     );
   }
 

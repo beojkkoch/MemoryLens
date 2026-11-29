@@ -12,4 +12,11 @@ abstract class TagReviewRepository {
   /// Replaces the tag [from] of the photo [photoId] by [to], already
   /// confirmed, and returns the name it was saved with (HU-17, CA4).
   Future<String> renameTag(String photoId, String from, String to);
+
+  /// Puts [tag] on the photo [photoId], already confirmed, and returns the
+  /// name it was saved with (HU-18, CA2).
+  Future<String> addTag(String photoId, String tag);
+
+  /// Takes [tag] off the photo [photoId] (HU-18, CA5).
+  Future<void> removeTag(String photoId, String tag);
 }

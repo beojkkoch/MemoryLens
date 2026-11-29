@@ -11,6 +11,8 @@ import 'package:memorylens/features/tag_review/domain/entities/review_photo.dart
 import 'package:memorylens/features/tag_review/domain/repository/tag_review_repository.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/count_pending_review_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/get_pending_review_usecase.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/add_tag_usecase.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/remove_tag_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/rename_tag_usecase.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_bloc.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_event.dart';
@@ -47,6 +49,8 @@ void main() {
     sl.registerLazySingleton(() => CountPendingReviewUseCase());
     sl.registerLazySingleton(() => GetPendingReviewUseCase());
     sl.registerLazySingleton(() => RenameTagUseCase());
+    sl.registerLazySingleton(() => AddTagUseCase());
+    sl.registerLazySingleton(() => RemoveTagUseCase());
     sl.registerFactory(() => TagReviewBloc());
   });
 

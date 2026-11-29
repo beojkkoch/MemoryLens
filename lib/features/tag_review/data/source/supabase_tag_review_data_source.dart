@@ -16,7 +16,7 @@ class SupabaseTagReviewDataSource {
 
   static const _columns =
       'id, titulo, url_imagen, ruta_miniatura, tipo_compra, monto, moneda, '
-      'categoria(nombre), foto_etiqueta(etiqueta(nombre))';
+      'categoria(nombre), foto_etiqueta(agregada_en, etiqueta(nombre))';
 
   final SupabaseClient _client = Supabase.instance.client;
 
@@ -85,8 +85,53 @@ class SupabaseTagReviewDataSource {
     }
   }
 
+  /// agregar_etiqueta_foto checks the tag again, and the limit of tags,
+  /// and puts it only on this photo (HU-18).
+  Future<String> addTag(String photoId, String tag) async {
+    try {
+      final saved = await _client.rpc(
+        'agregar_etiqueta_foto',
+        params: {'p_foto_id': photoId, 'p_nombre': tag},
+      );
+      return saved as String;
+    } on PostgrestException catch (e, stack) {
+      if (e.code == _uniqueViolation) {
+        Error.throwWithStackTrace(
+          AppException(ReviewPhoto.duplicateTagMessage, cause: e),
+          stack,
+        );
+      }
+      // Another device may have added tags meanwhile.
+      if (e.code == _checkViolation) {
+        Error.throwWithStackTrace(
+          AppException(ReviewPhoto.tooManyTagsMessage, cause: e),
+          stack,
+        );
+      }
+      Error.throwWithStackTrace(ExceptionMapper.map(e), stack);
+    } catch (e, stack) {
+      Error.throwWithStackTrace(ExceptionMapper.map(e), stack);
+    }
+  }
+
+  /// quitar_etiqueta_foto takes the tag off this photo only; the catalog
+  /// keeps it. Removing one that is not there does nothing (HU-18, CA5).
+  Future<void> removeTag(String photoId, String tag) async {
+    try {
+      await _client.rpc(
+        'quitar_etiqueta_foto',
+        params: {'p_foto_id': photoId, 'p_nombre': tag},
+      );
+    } catch (e, stack) {
+      Error.throwWithStackTrace(ExceptionMapper.map(e), stack);
+    }
+  }
+
   /// Postgres code for a repeated value.
   static const _uniqueViolation = '23505';
+
+  /// Postgres code for a broken rule, here the limit of tags.
+  static const _checkViolation = '23514';
 
   static Map<String, dynamic> paramsFor(
     String photoId,
@@ -117,7 +162,8 @@ class SupabaseTagReviewDataSource {
   }
 
   /// Reads a row of foto with its category and tags embedded. The tags go in
-  /// alphabetical order, because the table keeps none.
+  /// the order they were put on the photo, so the ones the person added are
+  /// last (HU-18, CA2); the ones put at the same time go by name.
   static ReviewPhoto photoFrom(
     Map<String, dynamic> row, {
     String? thumbnailUrl,
@@ -125,11 +171,19 @@ class SupabaseTagReviewDataSource {
     final category = row['categoria'];
     final categoryName = category is Map ? _text(category['nombre']) : null;
     final amount = row['monto'];
-    final tags = <String>{
-      for (final link in (row['foto_etiqueta'] as List? ?? const []))
-        if (link is Map && link['etiqueta'] is Map)
-          ?_text((link['etiqueta'] as Map)['nombre']),
-    }.toList()..sort();
+    final added = <String, DateTime>{};
+    for (final link in (row['foto_etiqueta'] as List? ?? const [])) {
+      if (link is! Map || link['etiqueta'] is! Map) continue;
+      final name = _text((link['etiqueta'] as Map)['nombre']);
+      if (name == null) continue;
+      final at = link['agregada_en'];
+      added[name] = (at is String ? DateTime.tryParse(at) : null) ?? _noDate;
+    }
+    final tags = added.keys.toList()
+      ..sort((a, b) {
+        final byDate = added[a]!.compareTo(added[b]!);
+        return byDate != 0 ? byDate : a.compareTo(b);
+      });
     return ReviewPhoto(
       id: row['id'] as String,
       title: _text(row['titulo']),
@@ -144,6 +198,9 @@ class SupabaseTagReviewDataSource {
       tags: tags,
     );
   }
+
+  /// Stands in for a tag with no date, which goes first.
+  static final _noDate = DateTime.utc(1970);
 
   static String? _text(Object? value) {
     final text = value is String ? value.trim() : null;

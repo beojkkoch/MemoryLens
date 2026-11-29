@@ -20,4 +20,14 @@ class TagReviewRepositoryImpl implements TagReviewRepository {
   Future<String> renameTag(String photoId, String from, String to) {
     return _dataSource.renameTag(photoId, from, to);
   }
+
+  @override
+  Future<String> addTag(String photoId, String tag) {
+    return _dataSource.addTag(photoId, tag);
+  }
+
+  @override
+  Future<void> removeTag(String photoId, String tag) {
+    return _dataSource.removeTag(photoId, tag);
+  }
 }
