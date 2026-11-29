@@ -11,9 +11,9 @@ import 'package:memorylens/features/tag_review/ui/widgets/review_photo_card.dart
 import 'package:memorylens/theme/app_theme.dart';
 
 /// «Revisar etiquetas»: the photos the AI just analyzed, each with its tags,
-/// for the person to check them (HU-16). Opened from the notice of
-/// Recuerdos. Needs a TagReviewBloc above it.
-class TagReviewScreen extends StatelessWidget {
+/// for the person to check them (HU-16) and correct them (HU-17). Opened
+/// from the notice of Recuerdos. Needs a TagReviewBloc above it.
+class TagReviewScreen extends StatefulWidget {
   static const homeRoute = '/recuerdos';
 
   /// How close to the end, in pixels, the next page is asked for.
@@ -34,8 +34,57 @@ class TagReviewScreen extends StatelessWidget {
   }
 
   @override
+  State<TagReviewScreen> createState() {
+    return _TagReviewScreenState();
+  }
+}
+
+/// The chip being edited, as (photo id, tag). Only one at a time (HU-17,
+/// CA5). It lives here, like everything the person is typing.
+typedef _EditingTag = (String photoId, String tag);
+
+class _TagReviewScreenState extends State<TagReviewScreen> {
+  _EditingTag? _editing;
+
+  void _edit(String photoId, String tag) {
+    setState(() => _editing = (photoId, tag));
+  }
+
+  /// Hands the text of a chip to the bloc. When another chip was tapped,
+  /// that one stays open.
+  void _submit(String photoId, String tag, String text) {
+    if (_editing == (photoId, tag)) setState(() => _editing = null);
+    context.read<TagReviewBloc>().add(TagRenamed(photoId, tag, text));
+  }
+
+  /// Tells why a tag could not be changed. The chip already shows the tag it
+  /// had; «Reintentar» sends the same text again (HU-35, CA3).
+  void _showFailure(TagRenameFailure failure) {
+    final bloc = context.read<TagReviewBloc>();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(failure.message),
+          action: failure.canRetry
+              ? SnackBarAction(
+                  label: 'Reintentar',
+                  onPressed: () => bloc.add(
+                    TagRenamed(failure.photoId, failure.from, failure.to),
+                  ),
+                )
+              : null,
+        ),
+      );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return BlocBuilder<TagReviewBloc, TagReviewState>(
+    return BlocConsumer<TagReviewBloc, TagReviewState>(
+      listenWhen: (previous, current) =>
+          current.renameFailure != null &&
+          previous.renameFailure != current.renameFailure,
+      listener: (context, state) => _showFailure(state.renameFailure!),
       builder: (context, state) {
         final hasPhotos =
             state.status == TagReviewStatus.ready &&
@@ -44,7 +93,7 @@ class TagReviewScreen extends StatelessWidget {
           backgroundColor: AppColors.canvas,
           appBar: MemoryLensAppBar(
             title: 'Revisar etiquetas',
-            onBack: () => openHome(context),
+            onBack: () => TagReviewScreen.openHome(context),
           ),
           body: _body(context, state),
           // Fixed under the list, which scrolls behind it (CA5).
@@ -67,15 +116,28 @@ class TagReviewScreen extends StatelessWidget {
         );
       case TagReviewStatus.ready:
         if (state.list.photos.isEmpty) return const _NothingToReview();
-        return _ReviewList(state: state);
+        return _ReviewList(
+          state: state,
+          editing: _editing,
+          onEdit: _edit,
+          onSubmit: _submit,
+        );
     }
   }
 }
 
 class _ReviewList extends StatelessWidget {
   final TagReviewState state;
+  final _EditingTag? editing;
+  final void Function(String photoId, String tag) onEdit;
+  final void Function(String photoId, String tag, String text) onSubmit;
 
-  const _ReviewList({required this.state});
+  const _ReviewList({
+    required this.state,
+    required this.editing,
+    required this.onEdit,
+    required this.onSubmit,
+  });
 
   bool _onScroll(BuildContext context, ScrollNotification notification) {
     if (notification.metrics.extentAfter < TagReviewScreen.loadMoreDistance) {
@@ -104,7 +166,16 @@ class _ReviewList extends StatelessWidget {
               ),
             );
           }
-          return ReviewPhotoCard(photo: photos[index - 1]);
+          final photo = photos[index - 1];
+          final editing = this.editing;
+          return ReviewPhotoCard(
+            photo: photo,
+            editingTag: editing != null && editing.$1 == photo.id
+                ? editing.$2
+                : null,
+            onEditTag: (tag) => onEdit(photo.id, tag),
+            onSubmitTag: (tag, text) => onSubmit(photo.id, tag, text),
+          );
         },
       ),
     );
