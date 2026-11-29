@@ -54,6 +54,7 @@ void main() {
             );
           },
           '/foto': (context) => Scaffold(
+            appBar: AppBar(),
             body: Text('Detalle ${ModalRoute.of(context)!.settings.arguments}'),
           ),
         },
@@ -288,6 +289,117 @@ void main() {
 
       expect(find.text('No encontré fotos que coincidan'), findsOneWidget);
       expect(find.byType(GridView), findsNothing);
+    });
+  });
+
+  group('the photos in the conversation (HU-22)', () {
+    /// A saved conversation of [pairs] questions, each answered with three
+    /// photos titled «Foto <answer>-<n>».
+    void seedLong({int pairs = 10}) {
+      chat.seed(savedId, 'Muchas búsquedas', [
+        for (var i = 0; i < pairs; i++) ...[
+          ChatMessage.question('pregunta $i'),
+          ChatMessage.answer(
+            'Aquí tienes las coincidencias:',
+            photos: [
+              for (var n = 0; n < 3; n++) searchPhoto('r$i-$n', 'Foto $i-$n'),
+            ],
+          ),
+        ],
+      ]);
+    }
+
+    Finder goToEnd() => find.byTooltip('Ir al último mensaje');
+
+    bool onScreen(WidgetTester tester, Finder finder) {
+      if (finder.evaluate().isEmpty) return false;
+      final rect = tester.getRect(finder);
+      return rect.top >= 0 && rect.bottom <= 900;
+    }
+
+    testWidgets('a conversation opens at its latest answer, with no button '
+        '(CA4)', (tester) async {
+      seedLong();
+      await openChat(tester, id: savedId);
+
+      expect(onScreen(tester, find.bySemanticsLabel('Abrir Foto 9-0')), isTrue);
+      expect(goToEnd(), findsNothing);
+    });
+
+    testWidgets('after scrolling up a button goes back to the end (CA4)', (
+      tester,
+    ) async {
+      seedLong();
+      await openChat(tester, id: savedId);
+
+      await tester.drag(find.byType(ListView), const Offset(0, 1500));
+      await tester.pumpAndSettle();
+      expect(goToEnd(), findsOneWidget);
+
+      await tester.tap(goToEnd());
+      await tester.pumpAndSettle();
+
+      expect(onScreen(tester, find.bySemanticsLabel('Abrir Foto 9-0')), isTrue);
+      expect(goToEnd(), findsNothing);
+    });
+
+    testWidgets('a new answer brings the chat down to it (CA4)', (
+      tester,
+    ) async {
+      seedLong();
+      search.photos = [searchPhoto('nueva', 'Foto nueva')];
+      await openChat(tester, id: savedId);
+
+      await ask(tester, 'otra cosa');
+      await tester.pumpAndSettle();
+
+      expect(
+        onScreen(tester, find.bySemanticsLabel('Abrir Foto nueva')),
+        isTrue,
+      );
+    });
+
+    testWidgets('the earlier answers keep their photos when scrolling up '
+        '(CA5)', (tester) async {
+      seedLong();
+      await openChat(tester, id: savedId);
+
+      await tester.fling(find.byType(ListView), const Offset(0, 8000), 8000);
+      await tester.pumpAndSettle();
+
+      expect(onScreen(tester, find.bySemanticsLabel('Abrir Foto 0-0')), isTrue);
+      expect(find.bySemanticsLabel('Abrir Foto 0-2'), findsOneWidget);
+    });
+
+    testWidgets('back from a photo, the chat is in the same conversation and '
+        'place (CA6, CA7)', (tester) async {
+      seedLong();
+      await openChat(tester, id: savedId);
+      await tester.drag(find.byType(ListView), const Offset(0, 900));
+      await tester.pumpAndSettle();
+      final before = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .pixels;
+      final photo = find.bySemanticsLabel(RegExp(r'^Abrir Foto \d-0$'));
+      final label = tester.getSemantics(photo.first).label;
+
+      await tester.tap(photo.first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Detalle r'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Muchas búsquedas'), findsOneWidget);
+      expect(
+        tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position
+            .pixels,
+        before,
+      );
+      expect(find.bySemanticsLabel(label), findsOneWidget);
     });
   });
 

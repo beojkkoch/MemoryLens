@@ -389,7 +389,9 @@ void main() {
     }
 
     testWidgets('purchase type and total of an invoice can be changed and '
-        'saved; then the home opens (CA1, CA7)', (tester) async {
+        'saved; then the screen before opens (CA1, CA7, HU-22 CA7)', (
+      tester,
+    ) async {
       photos.details[invoiceId] = invoice;
       await openDetail(tester, invoiceId);
 
@@ -410,8 +412,36 @@ void main() {
           total: Money(amount: 45000, currency: 'COP'),
         ),
       );
-      expect(find.text('Recuerdos'), findsOneWidget);
+      // Back where it was opened from, Recuerdos or the chat.
+      expect(find.text('Inicio'), findsOneWidget);
       expect(find.byType(PhotoDetailScreen), findsNothing);
+    });
+
+    testWidgets('opened as the only screen, «Hecho» opens Recuerdos', (
+      tester,
+    ) async {
+      photos.details[invoiceId] = invoice;
+      tester.view.physicalSize = const Size(430, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlocProvider(
+            create: (_) =>
+                sl<PhotoDetailBloc>()..add(PhotoDetailRequested(invoiceId)),
+            child: const PhotoDetailScreen(photoId: invoiceId),
+          ),
+          routes: {
+            '/recuerdos': (_) => const Scaffold(body: Text('Recuerdos')),
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await pressDone(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Recuerdos'), findsOneWidget);
     });
 
     testWidgets('the amount shows its currency and takes up to 2 decimals '
@@ -553,7 +583,7 @@ void main() {
       );
       photos.saveGate!.complete();
       await tester.pumpAndSettle();
-      expect(find.text('Recuerdos'), findsOneWidget);
+      expect(find.text('Inicio'), findsOneWidget);
     });
 
     testWidgets('a failed save says so and keeps the changes (CA8)', (
