@@ -39,6 +39,13 @@ import 'package:memorylens/features/auth/domain/repository/interest_repository.d
 import 'package:memorylens/features/auth/domain/repository/profile_repository.dart';
 import 'package:memorylens/features/auth/domain/usecases/get_interests_usecase.dart';
 import 'package:memorylens/features/auth/domain/usecases/get_profile_usecase.dart';
+import 'package:memorylens/features/camera/ui/bloc/camera_bloc.dart';
+import 'package:memorylens/features/camera_access/data/repository/camera_permission_repository_impl.dart';
+import 'package:memorylens/features/camera_access/data/source/camera_permission_data_source.dart';
+import 'package:memorylens/features/camera_access/domain/repository/camera_permission_repository.dart';
+import 'package:memorylens/features/camera_access/domain/usecases/check_camera_access_usecase.dart';
+import 'package:memorylens/features/camera_access/domain/usecases/open_camera_settings_usecase.dart';
+import 'package:memorylens/features/camera_access/domain/usecases/request_camera_access_usecase.dart';
 import 'package:memorylens/features/connectivity/data/repository/connectivity_repository_impl.dart';
 import 'package:memorylens/features/connectivity/data/source/connectivity_data_source.dart';
 import 'package:memorylens/features/connectivity/domain/repository/connectivity_repository.dart';
@@ -108,6 +115,7 @@ void initDependencies() {
   sl.registerLazySingleton(() => SupabaseImportedPhotoDataSource());
   sl.registerLazySingleton(() => SupabaseImportScanDataSource());
   sl.registerLazySingleton(() => SupabasePhotoAnalysisDataSource());
+  sl.registerLazySingleton(() => CameraPermissionDataSource());
   sl.registerLazySingleton(() => SupabasePhotoDetailDataSource());
   sl.registerLazySingleton(() => SupabaseChatDataSource());
   sl.registerLazySingleton(() => SupabasePhotoSearchDataSource());
@@ -136,6 +144,9 @@ void initDependencies() {
   );
   sl.registerLazySingleton<PhotoAnalysisRepository>(
     () => PhotoAnalysisRepositoryImpl(),
+  );
+  sl.registerLazySingleton<CameraPermissionRepository>(
+    () => CameraPermissionRepositoryImpl(),
   );
   sl.registerLazySingleton<PhotoDetailRepository>(
     () => PhotoDetailRepositoryImpl(),
@@ -169,6 +180,9 @@ void initDependencies() {
   sl.registerLazySingleton(() => RetryFailedPhotosUseCase());
   sl.registerLazySingleton(() => CountNewPhotosUseCase());
   sl.registerLazySingleton(() => ImportNewPhotosUseCase());
+  sl.registerLazySingleton(() => RequestCameraAccessUseCase());
+  sl.registerLazySingleton(() => CheckCameraAccessUseCase());
+  sl.registerLazySingleton(() => OpenCameraSettingsUseCase());
   sl.registerLazySingleton(() => GetPhotoDetailUseCase());
   sl.registerLazySingleton(() => GetCategoriesUseCase());
   sl.registerLazySingleton(() => SavePhotoEditUseCase());
@@ -198,6 +212,7 @@ void initDependencies() {
   sl.registerFactory(() => MemoriesBloc());
   sl.registerFactory(() => GalleryImportBloc());
   sl.registerFactory(() => PhotoAnalysisBloc());
+  sl.registerFactory(() => CameraBloc());
   sl.registerFactory(() => PhotoDetailBloc());
   sl.registerFactory(() => ChatBloc());
   sl.registerFactory(() => TagReviewBloc());

@@ -13,6 +13,9 @@ import 'package:memorylens/injection_container.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:memorylens/features/analyzing/ui/screens/analyzing_screen.dart';
+import 'package:memorylens/features/camera/ui/bloc/camera_bloc.dart';
+import 'package:memorylens/features/camera/ui/bloc/camera_event.dart';
+import 'package:memorylens/features/camera/ui/screens/camera_screen.dart';
 import 'package:memorylens/features/gallery_import/ui/bloc/gallery_import_bloc.dart';
 import 'package:memorylens/features/gallery_import/ui/bloc/gallery_import_event.dart';
 import 'package:memorylens/features/login/ui/bloc/login_bloc.dart';
@@ -114,6 +117,10 @@ class App extends StatelessWidget {
               BlocProvider(create: (_) => sl<PhotoAnalysisBloc>()),
             ],
             child: const AnalyzingScreen(),
+          ),
+          '/camara': (_) => BlocProvider(
+            create: (_) => sl<CameraBloc>()..add(CameraStarted()),
+            child: const CameraScreen(),
           ),
           // The id of the photo comes as the argument, from Recuerdos or the
           // chat (HU-28).

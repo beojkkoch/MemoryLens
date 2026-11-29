@@ -26,6 +26,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Memory Lens necesita la cámara para tomar fotos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Memory Lens usa tus fotos para analizarlas y organizarlas por ti.</string>
 	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
