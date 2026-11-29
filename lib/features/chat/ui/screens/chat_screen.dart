@@ -31,8 +31,19 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> {
+  /// How far above the end, in pixels, the person has to be for the button
+  /// that goes back to it to show (HU-22, CA4).
+  static const _awayFromEnd = 200.0;
+
   final _scroll = ScrollController();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+  bool _showGoToEnd = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+  }
 
   @override
   void dispose() {
@@ -40,19 +51,31 @@ class _ChatScreenState extends State<ChatScreen> {
     super.dispose();
   }
 
-  /// The chat goes down to the latest message on its own.
+  void _onScroll() {
+    final away = _scroll.position.extentAfter > _awayFromEnd;
+    if (away != _showGoToEnd) setState(() => _showGoToEnd = away);
+  }
+
+  /// The chat goes down to the latest message on its own (HU-22, CA4).
+  ///
+  /// The list builds its messages as they get close, so until the last one
+  /// is built the end is only an estimate. It goes on until it gets there.
   void _scrollToEnd({required bool animate}) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final end = _scroll.position.maxScrollExtent;
-      if (animate) {
-        _scroll.animateTo(
-          end,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-        );
-      } else {
-        _scroll.jumpTo(end);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      for (var i = 0; i < 5; i++) {
+        if (!mounted || !_scroll.hasClients) return;
+        final end = _scroll.position.maxScrollExtent;
+        if (_scroll.position.pixels >= end) return;
+        if (animate && i == 0) {
+          await _scroll.animateTo(
+            end,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+          );
+        } else {
+          _scroll.jumpTo(end);
+          await WidgetsBinding.instance.endOfFrame;
+        }
       }
     });
   }
@@ -214,7 +237,7 @@ class _ChatScreenState extends State<ChatScreen> {
           child: ErrorMessage(message: state.answerError!),
         ),
     ];
-    return ListView.separated(
+    final list = ListView.separated(
       controller: _scroll,
       padding: const EdgeInsets.all(16),
       itemCount: state.messages.length + extras.length,
@@ -230,6 +253,24 @@ class _ChatScreenState extends State<ChatScreen> {
               Navigator.pushNamed(context, '/foto', arguments: photo.id),
         );
       },
+    );
+    return Stack(
+      children: [
+        Positioned.fill(child: list),
+        if (_showGoToEnd)
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: FloatingActionButton.small(
+              heroTag: 'chat-end',
+              tooltip: 'Ir al último mensaje',
+              backgroundColor: AppColors.background,
+              foregroundColor: AppColors.primary,
+              onPressed: () => _scrollToEnd(animate: true),
+              child: const Icon(Icons.arrow_downward),
+            ),
+          ),
+      ],
     );
   }
 }
