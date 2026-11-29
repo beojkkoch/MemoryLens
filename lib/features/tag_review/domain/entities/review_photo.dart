@@ -21,6 +21,9 @@ class ReviewPhoto {
   /// The tags of the photo, in the order they are shown.
   final List<String> tags;
 
+  /// When the AI analyzed it, as the account says (HU-19).
+  final DateTime? analyzedAt;
+
   const ReviewPhoto({
     required this.id,
     this.title,
@@ -28,6 +31,7 @@ class ReviewPhoto {
     this.category,
     this.invoice,
     this.tags = const [],
+    this.analyzedAt,
   });
 
   /// The first chip, with what the AI found about the photo as a whole: the
@@ -53,6 +57,9 @@ class ReviewPhoto {
 
   /// Why a tag the photo already has is not taken (HU-18, CA3).
   static const duplicateTagMessage = 'Esa etiqueta ya está en la foto';
+
+  /// Why a change of a tag that another device took away is dropped.
+  static const missingTagMessage = 'Esa etiqueta ya no está en la foto';
 
   /// Why a tag is not added to a photo that is at the limit (HU-18, CA4).
   static const tooManyTagsMessage =
@@ -120,6 +127,9 @@ class ReviewPhoto {
     return tags.indexWhere((existing) => normalizeTag(existing) == wanted);
   }
 
+  /// The same photo with the tags of [other].
+  ReviewPhoto withTagsOf(ReviewPhoto other) => _withTags(other.tags);
+
   ReviewPhoto _withTags(List<String> tags) {
     return ReviewPhoto(
       id: id,
@@ -128,6 +138,7 @@ class ReviewPhoto {
       category: category,
       invoice: invoice,
       tags: tags,
+      analyzedAt: analyzedAt,
     );
   }
 

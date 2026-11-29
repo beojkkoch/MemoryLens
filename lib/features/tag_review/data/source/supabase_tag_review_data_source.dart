@@ -16,6 +16,7 @@ class SupabaseTagReviewDataSource {
 
   static const _columns =
       'id, titulo, url_imagen, ruta_miniatura, tipo_compra, monto, moneda, '
+      'analizada_en, '
       'categoria(nombre), foto_etiqueta(agregada_en, etiqueta(nombre))';
 
   final SupabaseClient _client = Supabase.instance.client;
@@ -79,6 +80,13 @@ class SupabaseTagReviewDataSource {
           stack,
         );
       }
+      // Or taken away the one being renamed.
+      if (e.code == _notFound) {
+        Error.throwWithStackTrace(
+          AppException(ReviewPhoto.missingTagMessage, cause: e),
+          stack,
+        );
+      }
       Error.throwWithStackTrace(ExceptionMapper.map(e), stack);
     } catch (e, stack) {
       Error.throwWithStackTrace(ExceptionMapper.map(e), stack);
@@ -128,15 +136,21 @@ class SupabaseTagReviewDataSource {
   }
 
   /// confirmar_revision_etiquetas marks the photos waiting for review with
-  /// the time of the review (HU-19).
-  Future<int> confirmReview() async {
+  /// the time of the review (HU-19), the ones analyzed up to [upTo].
+  Future<int> confirmReview({DateTime? upTo}) async {
     try {
-      final count = await _client.rpc('confirmar_revision_etiquetas');
+      final count = await _client.rpc(
+        'confirmar_revision_etiquetas',
+        params: {'p_hasta': upTo?.toUtc().toIso8601String()},
+      );
       return count is num ? count.toInt() : 0;
     } catch (e, stack) {
       Error.throwWithStackTrace(ExceptionMapper.map(e), stack);
     }
   }
+
+  /// Code raised by the functions for a photo or a tag that is not there.
+  static const _notFound = 'P0002';
 
   /// Postgres code for a repeated value.
   static const _uniqueViolation = '23505';
@@ -207,7 +221,12 @@ class SupabaseTagReviewDataSource {
         currency: _text(row['moneda']),
       ),
       tags: tags,
+      analyzedAt: _date(row['analizada_en']),
     );
+  }
+
+  static DateTime? _date(Object? value) {
+    return value is String ? DateTime.tryParse(value) : null;
   }
 
   /// Stands in for a tag with no date, which goes first.

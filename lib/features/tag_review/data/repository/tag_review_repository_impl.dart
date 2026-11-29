@@ -27,8 +27,8 @@ class TagReviewRepositoryImpl implements TagReviewRepository {
   }
 
   @override
-  Future<int> confirmReview() {
-    return _dataSource.confirmReview();
+  Future<int> confirmReview({DateTime? upTo}) {
+    return _dataSource.confirmReview(upTo: upTo);
   }
 
   @override

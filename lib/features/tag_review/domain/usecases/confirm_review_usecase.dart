@@ -7,7 +7,10 @@ import 'package:memorylens/injection_container.dart';
 class ConfirmReviewUseCase {
   final TagReviewRepository _photos = sl();
 
-  Future<int> call() {
-    return _photos.confirmReview();
+  /// Only the ones analyzed up to [upTo], the newest the review showed: a
+  /// photo analyzed while the person reviewed was never seen, and keeps
+  /// waiting (CA6).
+  Future<int> call({DateTime? upTo}) {
+    return _photos.confirmReview(upTo: upTo);
   }
 }
