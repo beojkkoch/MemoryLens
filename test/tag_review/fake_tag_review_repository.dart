@@ -54,22 +54,33 @@ class FakeTagReviewRepository implements TagReviewRepository {
 
   var confirmed = 0;
 
+  /// The `upTo` of the last confirmation.
+  DateTime? confirmedUpTo;
+
   @override
   Future<int> countPending() async {
     if (error != null) throw error!;
     return pendingCount?.call() ?? photos.length;
   }
 
-  /// Like the account: every photo waiting is reviewed, so none is pending.
+  /// Like the account: the photos waiting are reviewed.
   @override
-  Future<int> confirmReview() async {
+  Future<int> confirmReview({DateTime? upTo}) async {
     await confirmGate?.future;
     if (confirmError != null) throw confirmError!;
     confirmed++;
+    confirmedUpTo = upTo;
     saves.add('confirmar');
-    final count = photos.length;
-    photos.clear();
-    return count;
+    // Like the account: only the ones analyzed up to [upTo].
+    final reviewed = [
+      for (final photo in photos)
+        if (upTo == null ||
+            photo.analyzedAt == null ||
+            !photo.analyzedAt!.isAfter(upTo))
+          photo,
+    ];
+    photos.removeWhere(reviewed.contains);
+    return reviewed.length;
   }
 
   @override

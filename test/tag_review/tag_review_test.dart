@@ -8,13 +8,7 @@ import 'package:memorylens/features/photo_analysis/domain/entities/invoice_detai
 import 'package:memorylens/features/photo_analysis/domain/entities/money.dart';
 import 'package:memorylens/features/tag_review/data/source/supabase_tag_review_data_source.dart';
 import 'package:memorylens/features/tag_review/domain/entities/review_photo.dart';
-import 'package:memorylens/features/tag_review/domain/repository/tag_review_repository.dart';
-import 'package:memorylens/features/tag_review/domain/usecases/count_pending_review_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/get_pending_review_usecase.dart';
-import 'package:memorylens/features/tag_review/domain/usecases/add_tag_usecase.dart';
-import 'package:memorylens/features/tag_review/domain/usecases/confirm_review_usecase.dart';
-import 'package:memorylens/features/tag_review/domain/usecases/remove_tag_usecase.dart';
-import 'package:memorylens/features/tag_review/domain/usecases/rename_tag_usecase.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_bloc.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_event.dart';
 import 'package:memorylens/features/tag_review/ui/bloc/tag_review_state.dart';
@@ -24,6 +18,7 @@ import 'package:memorylens/features/tag_review/ui/widgets/tag_chip.dart';
 import 'package:memorylens/injection_container.dart';
 
 import 'fake_tag_review_repository.dart';
+import 'tag_review_test_setup.dart';
 
 void main() {
   late FakeTagReviewRepository photos;
@@ -46,14 +41,7 @@ void main() {
   setUp(() async {
     await sl.reset();
     photos = FakeTagReviewRepository();
-    sl.registerSingleton<TagReviewRepository>(photos);
-    sl.registerLazySingleton(() => CountPendingReviewUseCase());
-    sl.registerLazySingleton(() => GetPendingReviewUseCase());
-    sl.registerLazySingleton(() => RenameTagUseCase());
-    sl.registerLazySingleton(() => AddTagUseCase());
-    sl.registerLazySingleton(() => RemoveTagUseCase());
-    sl.registerLazySingleton(() => ConfirmReviewUseCase());
-    sl.registerFactory(() => TagReviewBloc());
+    registerTagReview(photos);
   });
 
   group('a row of foto (HU-16)', () {
