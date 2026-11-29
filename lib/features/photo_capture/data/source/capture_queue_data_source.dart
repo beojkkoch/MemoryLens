@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:memorylens/features/error_handling/data/mapper/exception_mapper.dart';
+import 'package:memorylens/features/error_handling/domain/entities/app_exception.dart';
 import 'package:memorylens/features/photo_capture/domain/entities/captured_photo.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -12,6 +13,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// phone never uploads it to their account.
 class CaptureQueueDataSource {
   static const key = 'memorylens.capturas_pendientes';
+
+  static const _noSessionMessage =
+      'Inicia sesión para que la foto llegue a Memory Lens.';
 
   final SharedPreferencesAsync _prefs = SharedPreferencesAsync();
   final SupabaseClient _client = Supabase.instance.client;
@@ -34,9 +38,14 @@ class CaptureQueueDataSource {
     }
   }
 
+  /// A photo with no one signed in is not queued: nobody would ever upload
+  /// it, and its file would stay forever.
   Future<void> add(CapturedPhoto photo) {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) {
+      return Future.error(const AppException(_noSessionMessage));
+    }
     return _change((rows) {
-      final userId = _client.auth.currentUser?.id;
       rows.removeWhere((row) => row['asset_id'] == photo.assetId);
       rows.add(toRow(photo, userId: userId));
     });
