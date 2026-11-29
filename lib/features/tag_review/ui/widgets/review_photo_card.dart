@@ -24,6 +24,12 @@ class ReviewPhotoCard extends StatelessWidget {
   /// The edit mode is on: every tag shows its «x» (HU-18, CA5).
   final bool removing;
 
+  /// The photo has changes the account does not have yet: they are kept on
+  /// the device and go up when the connection comes back (HU-19, CA4).
+  final bool unsaved;
+
+  static const unsavedText = 'Sin guardar · se guardará al volver la conexión';
+
   /// The person tapped [tag] to edit it.
   final ValueChanged<String> onEditTag;
 
@@ -54,6 +60,7 @@ class ReviewPhotoCard extends StatelessWidget {
     this.editingTag,
     this.addingTag = false,
     this.removing = false,
+    this.unsaved = false,
   });
 
   @override
@@ -140,6 +147,28 @@ class ReviewPhotoCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (unsaved) ...[
+                  const SizedBox(height: 8),
+                  const Row(
+                    children: [
+                      Icon(
+                        Icons.cloud_off_outlined,
+                        size: 16,
+                        color: AppColors.textSecondary,
+                      ),
+                      SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          unsavedText,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
