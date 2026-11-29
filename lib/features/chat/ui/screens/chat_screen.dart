@@ -219,7 +219,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 onRetry: () => context.read<ChatBloc>().add(ChatSaveRetried()),
               ),
             ChatInputBar(
-              busy: state.thinking || state.pendingSave != null,
+              busy: !state.canSend,
               onSend: (text) =>
                   context.read<ChatBloc>().add(ChatQuestionSent(text)),
             ),
