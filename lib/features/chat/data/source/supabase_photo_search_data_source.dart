@@ -2,7 +2,9 @@ import 'package:memorylens/features/error_handling/data/mapper/exception_mapper.
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// The only file that asks buscar_fotos_por_palabras which photos match some
-/// words. It is the provisional search: the semantic one (HU-21) replaces it.
+/// words. Since the semantic search (HU-21) it is the backup for when the AI
+/// does not answer, and it gives the words that the semantic search also
+/// counts.
 class SupabasePhotoSearchDataSource {
   /// The same limit the function applies (HU-21, CA4).
   static const maxPhotos = 12;

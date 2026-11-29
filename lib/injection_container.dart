@@ -10,6 +10,7 @@ import 'package:memorylens/features/chat/data/repository/chat_repository_impl.da
 import 'package:memorylens/features/chat/data/repository/photo_search_repository_impl.dart';
 import 'package:memorylens/features/chat/data/source/supabase_chat_data_source.dart';
 import 'package:memorylens/features/chat/data/source/supabase_photo_search_data_source.dart';
+import 'package:memorylens/features/chat/data/source/supabase_semantic_search_data_source.dart';
 import 'package:memorylens/features/chat/domain/repository/chat_repository.dart';
 import 'package:memorylens/features/chat/domain/repository/photo_search_repository.dart';
 import 'package:memorylens/features/chat/domain/usecases/answer_question_usecase.dart';
@@ -119,6 +120,7 @@ void initDependencies() {
   sl.registerLazySingleton(() => SupabasePhotoDetailDataSource());
   sl.registerLazySingleton(() => SupabaseChatDataSource());
   sl.registerLazySingleton(() => SupabasePhotoSearchDataSource());
+  sl.registerLazySingleton(() => SupabaseSemanticSearchDataSource());
   sl.registerLazySingleton(() => SupabaseTagReviewDataSource());
 
   //Repositories
