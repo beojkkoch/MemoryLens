@@ -39,6 +39,9 @@ class RemovedTag {
   String toString() => 'RemovedTag($photoId, $tag, $index)';
 }
 
+/// Where «Confirmar todo y salir» stands (HU-19).
+enum ReviewConfirmStatus { idle, confirming, confirmed }
+
 /// Single state of the review of the tags (HU-16).
 class TagReviewState {
   final TagReviewStatus status;
@@ -63,6 +66,11 @@ class TagReviewState {
   /// The tag that was just removed. Not carried over either.
   final RemovedTag? removedTag;
 
+  final ReviewConfirmStatus confirmStatus;
+
+  /// Why the confirmation failed. Not carried over either.
+  final String? confirmError;
+
   const TagReviewState({
     this.status = TagReviewStatus.loading,
     this.pendingCount = 0,
@@ -71,6 +79,8 @@ class TagReviewState {
     this.errorMessage,
     this.tagFailure,
     this.removedTag,
+    this.confirmStatus = ReviewConfirmStatus.idle,
+    this.confirmError,
   });
 
   TagReviewState copyWith({
@@ -78,6 +88,8 @@ class TagReviewState {
     bool? loadingMore,
     TagChangeFailure? tagFailure,
     RemovedTag? removedTag,
+    ReviewConfirmStatus? confirmStatus,
+    String? confirmError,
   }) {
     return TagReviewState(
       status: status,
@@ -87,6 +99,8 @@ class TagReviewState {
       errorMessage: errorMessage,
       tagFailure: tagFailure,
       removedTag: removedTag,
+      confirmStatus: confirmStatus ?? this.confirmStatus,
+      confirmError: confirmError,
     );
   }
 
@@ -94,6 +108,7 @@ class TagReviewState {
   String toString() {
     return 'TagReviewState(status: ${status.name}, pending: $pendingCount, '
         'list: $list, loadingMore: $loadingMore, error: $errorMessage, '
-        'tagFailure: $tagFailure, removedTag: $removedTag)';
+        'tagFailure: $tagFailure, removedTag: $removedTag, '
+        'confirm: ${confirmStatus.name}, confirmError: $confirmError)';
   }
 }

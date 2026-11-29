@@ -57,12 +57,12 @@ class MoreMemoriesRequested extends MemoriesEvent {
   }
 }
 
-/// The person closed «N nuevas fotos analizadas» or pressed «Revisar
-/// etiquetas», which also opens the review (HU-16).
-class NewPhotosNoticeDismissed extends MemoriesEvent {
+/// The person came back from the review of the tags, which may have
+/// confirmed it (HU-14, CA4).
+class PendingReviewRequested extends MemoriesEvent {
   @override
   String toString() {
-    return 'NewPhotosNoticeDismissed()';
+    return 'PendingReviewRequested()';
   }
 }
 

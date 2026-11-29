@@ -124,18 +124,18 @@ class _MemoriesScreenState extends State<MemoriesScreen>
               photoCount: state.analyzedCount,
             ),
             if (state.newPhotos > 0) NewPhotosProgress(count: state.newPhotos),
-            if (state.newPhotosAnalyzed > 0)
+            // The photos waiting for review, over the grid (HU-14, CA1).
+            if (state.pendingReview > 0)
               NewPhotosNotice(
-                count: state.newPhotosAnalyzed,
-                // Opens the review of the tags (HU-16). The notice is closed,
-                // so it does not count the same photos again.
-                onReview: () {
-                  context.read<MemoriesBloc>().add(NewPhotosNoticeDismissed());
-                  Navigator.pushNamed(context, '/revisar-etiquetas');
+                count: state.pendingReview,
+                // Opens the review of the tags (HU-16, CA3). Back from it the
+                // count is read again: a confirmed review hides the notice
+                // (CA4).
+                onReview: () async {
+                  final bloc = context.read<MemoriesBloc>();
+                  await Navigator.pushNamed(context, '/revisar-etiquetas');
+                  if (!bloc.isClosed) bloc.add(PendingReviewRequested());
                 },
-                onDismiss: () => context.read<MemoriesBloc>().add(
-                  NewPhotosNoticeDismissed(),
-                ),
               ),
             // With no analyzed photo there is no empty grid, only the empty
             // gallery (CA10).

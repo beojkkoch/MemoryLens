@@ -32,7 +32,14 @@ class SaveCapturedPhotoUseCase {
       filePath: path,
       takenAt: takenAt,
     );
-    await _queue.add(photo);
+    try {
+      await _queue.add(photo);
+    } catch (_) {
+      // The copy would never be uploaded. A photo in the gallery is not
+      // lost: the gallery import brings it in later (HU-11).
+      if (photo.inGallery) await _files.delete(path);
+      rethrow;
+    }
     return photo;
   }
 }

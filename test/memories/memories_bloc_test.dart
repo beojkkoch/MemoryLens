@@ -21,10 +21,14 @@ import '../gallery_access/fake_gallery_permission_repository.dart';
 import '../gallery_import/gallery_import_test_setup.dart';
 import 'fake_photo_repository.dart';
 
+import '../tag_review/fake_tag_review_repository.dart';
+import 'pending_review_test_setup.dart';
+
 void main() {
   late FakeGalleryPermissionRepository permission;
   late FakePhotoRepository photos;
   late GalleryImportFakes importFakes;
+  late FakeTagReviewRepository review;
   late MemoriesBloc bloc;
 
   setUp(() async {
@@ -37,6 +41,7 @@ void main() {
     sl.registerLazySingleton(() => CheckGalleryAccessUseCase());
     sl.registerLazySingleton(() => OpenGallerySettingsUseCase());
     sl.registerLazySingleton(() => CountPhotosUseCase());
+    review = registerPendingReviewFake();
     sl.registerLazySingleton(() => GetMemoriesUseCase());
     sl.registerLazySingleton(() => CountAnalyzedPhotosUseCase());
     // Recuerdos asks whether an import was left half done.
@@ -358,6 +363,15 @@ void main() {
       importFakes.photos.imported.addAll({'p0', 'p1'});
       importFakes.analysis.done['p0'] = PhotoAnalysisOutcome.analyzed;
       importFakes.analysis.done['p1'] = PhotoAnalysisOutcome.analyzed;
+      // p0 and p1 were reviewed long ago: only what the AI analyzes now
+      // waits for review (HU-14).
+      review.pendingCount = () => importFakes.analysis.done.entries
+          .where(
+            (e) =>
+                e.value == PhotoAnalysisOutcome.analyzed &&
+                !{'p0', 'p1'}.contains(e.key),
+          )
+          .length;
     }
 
     Future<MemoriesState> until(bool Function(MemoriesState) test) {
@@ -372,9 +386,9 @@ void main() {
       bloc.add(MemoriesStarted());
       final working = await until((s) => s.newPhotos > 0);
       expect(working.newPhotos, 3);
-      final state = await until((s) => s.newPhotosAnalyzed > 0);
+      final state = await until((s) => s.pendingReview > 0);
 
-      expect(state.newPhotosAnalyzed, 3);
+      expect(state.pendingReview, 3);
       expect(state.newPhotos, 0);
       expect(importFakes.photos.imported, {'p0', 'p1', 'p2', 'p3', 'p4'});
       // The photos already processed are not sent again.
@@ -401,7 +415,7 @@ void main() {
         photos.recentIds.add('p2');
 
         bloc.add(MemoriesStarted());
-        final state = await until((s) => s.newPhotosAnalyzed > 0);
+        final state = await until((s) => s.pendingReview > 0);
 
         expect(state.analyzedCount, 3);
       },
@@ -412,9 +426,9 @@ void main() {
       importFakes.analysis.blocked.add('p3');
 
       bloc.add(MemoriesStarted());
-      final state = await until((s) => s.newPhotosAnalyzed > 0);
+      final state = await until((s) => s.pendingReview > 0);
 
-      expect(state.newPhotosAnalyzed, 1);
+      expect(state.pendingReview, 1);
     });
 
     test('without new photos there is no notice (CA4)', () async {
@@ -425,7 +439,7 @@ void main() {
 
       expect(importFakes.gallery.listCalls, 1);
       expect(bloc.state.newPhotos, 0);
-      expect(bloc.state.newPhotosAnalyzed, 0);
+      expect(bloc.state.pendingReview, 0);
       expect(importFakes.analysis.calls, isEmpty);
       expect(importFakes.photos.uploadCounts, isEmpty);
     });
@@ -441,7 +455,7 @@ void main() {
 
         expect(importFakes.gallery.listCalls, 0);
         expect(importFakes.photos.uploadCounts, isEmpty);
-        expect(bloc.state.newPhotosAnalyzed, 0);
+        expect(bloc.state.pendingReview, 0);
         // Recuerdos does not ask for it again by itself.
         expect(permission.requestCalls, 0);
       },
@@ -467,27 +481,27 @@ void main() {
       bloc.add(MemoriesStarted());
       await until((s) => s.newPhotos > 0);
       final state = await until((s) => s.newPhotos == 0);
-      expect(state.newPhotosAnalyzed, 0);
+      expect(state.pendingReview, 0);
       expect(state.errorMessage, isNull);
       expect(state.status, MemoriesStatus.ready);
 
       importFakes.photos.uploadErrors.clear();
       bloc.add(MemoriesResumed());
-      final next = await until((s) => s.newPhotosAnalyzed > 0);
-      expect(next.newPhotosAnalyzed, 2);
+      final next = await until((s) => s.pendingReview > 0);
+      expect(next.pendingReview, 2);
     });
 
     test('coming back to the app looks for new photos again', () async {
       connectedWith(onDevice: 2);
       await send([MemoriesStarted()]);
       await pumpEventQueue();
-      expect(bloc.state.newPhotosAnalyzed, 0);
+      expect(bloc.state.pendingReview, 0);
 
       importFakes.gallery.photos = devicePhotos(3);
       bloc.add(MemoriesResumed());
-      final state = await until((s) => s.newPhotosAnalyzed > 0);
+      final state = await until((s) => s.pendingReview > 0);
 
-      expect(state.newPhotosAnalyzed, 1);
+      expect(state.pendingReview, 1);
     });
 
     test('two openings in a row do not import the same photos twice', () async {
@@ -496,20 +510,26 @@ void main() {
       bloc
         ..add(MemoriesStarted())
         ..add(MemoriesResumed());
-      await until((s) => s.newPhotosAnalyzed > 0);
+      await until((s) => s.pendingReview > 0);
       await pumpEventQueue();
 
       expect(importFakes.photos.uploadCounts, {'p2': 1, 'p3': 1});
     });
 
-    test('the notice can be closed', () async {
+    test('the notice has no close: it stays until the review is confirmed '
+        '(HU-14, CA4)', () async {
       connectedWith(onDevice: 3);
       bloc.add(MemoriesStarted());
-      await until((s) => s.newPhotosAnalyzed > 0);
+      await until((s) => s.pendingReview > 0);
 
-      await send([NewPhotosNoticeDismissed()]);
+      // Back from the review without confirming: still waiting.
+      await send([PendingReviewRequested()]);
+      expect(bloc.state.pendingReview, 1);
 
-      expect(bloc.state.newPhotosAnalyzed, 0);
+      // Confirmed: nothing waits.
+      review.pendingCount = () => 0;
+      await send([PendingReviewRequested()]);
+      expect(bloc.state.pendingReview, 0);
     });
   });
 

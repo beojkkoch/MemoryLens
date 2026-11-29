@@ -20,6 +20,7 @@ import 'package:memorylens/features/memories/ui/bloc/memories_bloc.dart';
 import 'package:memorylens/features/memories/ui/bloc/memories_event.dart';
 import 'package:memorylens/features/memories/ui/screens/memories_screen.dart';
 import 'package:memorylens/features/memories/ui/widgets/memories_grid.dart';
+import 'package:memorylens/features/memories/ui/widgets/new_photos_notice.dart';
 import 'package:memorylens/features/photo_detail/domain/repository/photo_detail_repository.dart';
 import 'package:memorylens/features/photo_detail/domain/usecases/get_categories_usecase.dart';
 import 'package:memorylens/features/photo_detail/domain/usecases/get_photo_detail_usecase.dart';
@@ -34,10 +35,14 @@ import '../gallery_import/gallery_import_test_setup.dart';
 import '../photo_detail/fake_photo_detail_repository.dart';
 import 'fake_photo_repository.dart';
 
+import '../tag_review/fake_tag_review_repository.dart';
+import 'pending_review_test_setup.dart';
+
 void main() {
   late FakeGalleryPermissionRepository permission;
   late FakePhotoRepository photos;
   late GalleryImportFakes importFakes;
+  late FakeTagReviewRepository review;
 
   const connectButton = 'Permitir acceso a la galería';
   const dialogTitle = 'Memory Lens quiere acceder a tus fotos';
@@ -56,6 +61,7 @@ void main() {
     sl.registerLazySingleton(() => CheckGalleryAccessUseCase());
     sl.registerLazySingleton(() => OpenGallerySettingsUseCase());
     sl.registerLazySingleton(() => CountPhotosUseCase());
+    review = registerPendingReviewFake();
     sl.registerLazySingleton(() => GetMemoriesUseCase());
     sl.registerLazySingleton(() => CountAnalyzedPhotosUseCase());
     sl.registerFactory(() => MemoriesBloc());
@@ -249,6 +255,10 @@ void main() {
       importFakes.photos.imported.addAll({'p0', 'p1'});
       importFakes.analysis.done['p0'] = PhotoAnalysisOutcome.analyzed;
       importFakes.analysis.done['p1'] = PhotoAnalysisOutcome.analyzed;
+      // p0 and p1 were reviewed long ago (HU-14).
+      review.pendingCount = () => importFakes.analysis.done.keys
+          .where((id) => !{'p0', 'p1'}.contains(id))
+          .length;
     }
 
     testWidgets('shows «N nuevas fotos analizadas. Revisar etiquetas»', (
@@ -264,33 +274,6 @@ void main() {
       expect(find.byType(AnalyzingScreen), findsNothing);
     });
 
-    testWidgets('«Revisar etiquetas» opens the review (HU-16)', (tester) async {
-      connectedWith(onDevice: 3);
-      await pumpMemories(tester);
-      await settle(tester);
-
-      await tester.tap(find.text('Revisar etiquetas'));
-      await settle(tester);
-
-      expect(find.text('Revisión abierta'), findsOneWidget);
-      // Back on Recuerdos the same photos are not announced again.
-      Navigator.of(tester.element(find.text('Revisión abierta'))).pop();
-      await settle(tester);
-      expect(find.text('1 nueva foto analizada.'), findsNothing);
-    });
-
-    testWidgets('the notice can be closed', (tester) async {
-      connectedWith(onDevice: 3);
-      await pumpMemories(tester);
-      await settle(tester);
-      expect(find.text('1 nueva foto analizada.'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Cerrar aviso'));
-      await settle(tester);
-
-      expect(find.text('1 nueva foto analizada.'), findsNothing);
-    });
-
     testWidgets('without new photos there is no notice', (tester) async {
       connectedWith(onDevice: 2);
 
@@ -299,6 +282,128 @@ void main() {
 
       expect(find.textContaining('analizada'), findsNothing);
       expect(find.text('Revisar etiquetas'), findsNothing);
+    });
+  });
+
+  group('the notice of photos to review (HU-14)', () {
+    /// A connected gallery of [analyzed] photos, [pending] of them waiting
+    /// for review.
+    void withPending(int pending, {int analyzed = 40}) {
+      photos.photoCount = analyzed;
+      photos.analyzedPhotos = manyPhotos(analyzed);
+      review.pendingCount = () => pending;
+    }
+
+    testWidgets('over the grid, with the photos waiting and not the whole '
+        'gallery (CA1, CA2)', (tester) async {
+      withPending(4);
+
+      await pumpMemories(tester);
+
+      expect(find.text('4 nuevas fotos analizadas.'), findsOneWidget);
+      expect(find.text('Revisar etiquetas'), findsOneWidget);
+      expect(find.text('40 fotos'), findsOneWidget);
+      final notice = tester.getRect(find.byType(NewPhotosNotice));
+      final grid = tester.getRect(find.byType(MemoriesGrid));
+      expect(notice.bottom, lessThanOrEqualTo(grid.top));
+    });
+
+    testWidgets('one photo says «1 nueva foto analizada.»', (tester) async {
+      withPending(1);
+
+      await pumpMemories(tester);
+
+      expect(find.text('1 nueva foto analizada.'), findsOneWidget);
+    });
+
+    testWidgets('tapping the notice opens the review (CA3)', (tester) async {
+      withPending(4);
+      await pumpMemories(tester);
+
+      await tester.tap(find.text('4 nuevas fotos analizadas.'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Revisión abierta'), findsOneWidget);
+    });
+
+    testWidgets('«Revisar etiquetas» opens it too (CA3)', (tester) async {
+      withPending(4);
+      await pumpMemories(tester);
+
+      await tester.tap(find.text('Revisar etiquetas'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Revisión abierta'), findsOneWidget);
+    });
+
+    testWidgets('it has no close button', (tester) async {
+      withPending(4);
+
+      await pumpMemories(tester);
+
+      expect(find.byTooltip('Cerrar aviso'), findsNothing);
+      expect(find.byIcon(Icons.close), findsNothing);
+    });
+
+    testWidgets('back from the review without confirming it stays (CA4)', (
+      tester,
+    ) async {
+      withPending(4);
+      await pumpMemories(tester);
+      await tester.tap(find.text('Revisar etiquetas'));
+      await tester.pumpAndSettle();
+
+      Navigator.of(tester.element(find.text('Revisión abierta'))).pop();
+      await tester.pumpAndSettle();
+
+      expect(find.text('4 nuevas fotos analizadas.'), findsOneWidget);
+    });
+
+    testWidgets('a confirmed review hides it until there are new photos '
+        '(CA4)', (tester) async {
+      withPending(4);
+      await pumpMemories(tester);
+      await tester.tap(find.text('Revisar etiquetas'));
+      await tester.pumpAndSettle();
+
+      // «Confirmar todo y salir» marked them as reviewed.
+      review.pendingCount = () => 0;
+      Navigator.of(tester.element(find.text('Revisión abierta'))).pop();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('analizada'), findsNothing);
+
+      // A new photo analyzed later: it shows again.
+      review.pendingCount = () => 1;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('1 nueva foto analizada.'), findsOneWidget);
+    });
+
+    testWidgets('with nothing waiting there is no notice (CA5)', (
+      tester,
+    ) async {
+      withPending(0);
+
+      await pumpMemories(tester);
+
+      expect(find.textContaining('analizada'), findsNothing);
+      expect(find.text('Revisar etiquetas'), findsNothing);
+    });
+
+    testWidgets('a count that cannot be read does not break Recuerdos', (
+      tester,
+    ) async {
+      withPending(4);
+      review.error = const AppException(
+        'No pudimos conectarnos.',
+        kind: AppErrorKind.network,
+      );
+
+      await pumpMemories(tester);
+
+      expect(find.byType(MemoriesGrid), findsOneWidget);
+      expect(find.textContaining('analizada'), findsNothing);
     });
   });
 

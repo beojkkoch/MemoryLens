@@ -19,4 +19,8 @@ abstract class TagReviewRepository {
 
   /// Takes [tag] off the photo [photoId] (HU-18, CA5).
   Future<void> removeTag(String photoId, String tag);
+
+  /// Marks every photo waiting for review as reviewed and returns how many
+  /// (HU-19). The ones analyzed later wait again (HU-14, CA4).
+  Future<int> confirmReview();
 }

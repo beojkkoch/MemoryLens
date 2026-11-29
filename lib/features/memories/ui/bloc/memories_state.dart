@@ -36,9 +36,10 @@ class MemoriesState {
   /// (HU-11). 0 when nothing is running.
   final int newPhotos;
 
-  /// New photos analyzed, for «N nuevas fotos analizadas» (HU-11, CA3). 0
-  /// hides the notice.
-  final int newPhotosAnalyzed;
+  /// Analyzed photos waiting for the review of their tags, for «N nuevas
+  /// fotos analizadas. Revisar etiquetas» (HU-14). It is the count of the
+  /// account, not of the gallery (CA2); 0 hides the notice (CA5).
+  final int pendingReview;
 
   /// The analyzed photos loaded so far, grouped by the day they were taken
   /// (HU-12, HU-15).
@@ -57,7 +58,7 @@ class MemoriesState {
     this.access = GalleryAccess.idle,
     this.errorMessage,
     this.newPhotos = 0,
-    this.newPhotosAnalyzed = 0,
+    this.pendingReview = 0,
     this.timeline = MemoryTimeline.empty,
     this.analyzedCount = 0,
     this.loadingMore = false,
@@ -79,7 +80,7 @@ class MemoriesState {
     GalleryAccess? access,
     String? errorMessage,
     int? newPhotos,
-    int? newPhotosAnalyzed,
+    int? pendingReview,
     MemoryTimeline? timeline,
     int? analyzedCount,
     bool? loadingMore,
@@ -90,7 +91,7 @@ class MemoriesState {
       access: access ?? this.access,
       errorMessage: errorMessage,
       newPhotos: newPhotos ?? this.newPhotos,
-      newPhotosAnalyzed: newPhotosAnalyzed ?? this.newPhotosAnalyzed,
+      pendingReview: pendingReview ?? this.pendingReview,
       timeline: timeline ?? this.timeline,
       analyzedCount: analyzedCount ?? this.analyzedCount,
       loadingMore: loadingMore ?? this.loadingMore,
@@ -101,7 +102,7 @@ class MemoriesState {
   String toString() {
     return 'MemoriesState(status: ${status.name}, photos: $photoCount, '
         'access: ${access.name}, error: $errorMessage, '
-        'newPhotos: $newPhotos, newPhotosAnalyzed: $newPhotosAnalyzed, '
+        'newPhotos: $newPhotos, pendingReview: $pendingReview, '
         'analyzed: $analyzedCount, timeline: $timeline, '
         'loadingMore: $loadingMore)';
   }
