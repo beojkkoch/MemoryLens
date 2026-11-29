@@ -127,6 +127,17 @@ class SupabaseTagReviewDataSource {
     }
   }
 
+  /// confirmar_revision_etiquetas marks the photos waiting for review with
+  /// the time of the review (HU-19).
+  Future<int> confirmReview() async {
+    try {
+      final count = await _client.rpc('confirmar_revision_etiquetas');
+      return count is num ? count.toInt() : 0;
+    } catch (e, stack) {
+      Error.throwWithStackTrace(ExceptionMapper.map(e), stack);
+    }
+  }
+
   /// Postgres code for a repeated value.
   static const _uniqueViolation = '23505';
 

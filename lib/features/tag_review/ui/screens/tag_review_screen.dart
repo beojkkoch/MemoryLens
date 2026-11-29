@@ -172,11 +172,21 @@ class _TagReviewScreenState extends State<TagReviewScreen> {
           (current.tagFailure != null &&
               previous.tagFailure != current.tagFailure) ||
           (current.removedTag != null &&
-              previous.removedTag != current.removedTag),
+              previous.removedTag != current.removedTag) ||
+          previous.confirmStatus != current.confirmStatus ||
+          current.confirmError != null,
       listener: (context, state) {
         final failure = state.tagFailure;
         final removed = state.removedTag;
-        if (failure != null) {
+        final confirmError = state.confirmError;
+        if (state.confirmStatus == ReviewConfirmStatus.confirmed) {
+          // The photos are reviewed: Recuerdos no longer shows the notice
+          // (HU-14, CA4).
+          TagReviewScreen.openHome(context);
+        } else if (confirmError != null) {
+          // Nothing was marked: the person stays to try again.
+          _showMessage(SnackBar(content: Text(confirmError)));
+        } else if (failure != null) {
           _showFailure(failure);
         } else if (removed != null) {
           _showRemoved(removed);
@@ -194,7 +204,12 @@ class _TagReviewScreenState extends State<TagReviewScreen> {
           ),
           body: _body(context, state),
           // Fixed under the list, which scrolls behind it (CA5).
-          bottomNavigationBar: hasPhotos ? const _ConfirmBar() : null,
+          bottomNavigationBar: hasPhotos
+              ? _ConfirmBar(
+                  confirming: state.confirmStatus != ReviewConfirmStatus.idle,
+                  onConfirm: () => _send(ReviewConfirmed()),
+                )
+              : null,
         );
       },
     );
@@ -360,10 +375,13 @@ class _NothingToReview extends StatelessWidget {
   }
 }
 
-/// «Confirmar todo y salir», fixed at the bottom (CA5). Marking the photos
-/// as reviewed comes with HU-19; for now it goes back to Recuerdos.
+/// «Confirmar todo y salir», fixed at the bottom (CA5). It marks the photos
+/// as reviewed (HU-19) and then goes back to Recuerdos.
 class _ConfirmBar extends StatelessWidget {
-  const _ConfirmBar();
+  final bool confirming;
+  final VoidCallback onConfirm;
+
+  const _ConfirmBar({required this.confirming, required this.onConfirm});
 
   @override
   Widget build(BuildContext context) {
@@ -377,7 +395,8 @@ class _ConfirmBar extends StatelessWidget {
         top: false,
         child: PrimaryButton(
           label: 'Confirmar todo y salir',
-          onPressed: () => TagReviewScreen.openHome(context),
+          isLoading: confirming,
+          onPressed: onConfirm,
         ),
       ),
     );

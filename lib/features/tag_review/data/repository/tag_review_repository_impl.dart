@@ -27,6 +27,11 @@ class TagReviewRepositoryImpl implements TagReviewRepository {
   }
 
   @override
+  Future<int> confirmReview() {
+    return _dataSource.confirmReview();
+  }
+
+  @override
   Future<void> removeTag(String photoId, String tag) {
     return _dataSource.removeTag(photoId, tag);
   }

@@ -3,6 +3,7 @@ import 'package:memorylens/features/error_handling/domain/entities/app_exception
 import 'package:memorylens/features/tag_review/domain/entities/review_list.dart';
 import 'package:memorylens/features/tag_review/domain/entities/review_photo.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/add_tag_usecase.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/confirm_review_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/count_pending_review_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/get_pending_review_usecase.dart';
 import 'package:memorylens/features/tag_review/domain/usecases/remove_tag_usecase.dart';
@@ -27,6 +28,7 @@ class TagReviewBloc extends Bloc<TagReviewEvent, TagReviewState> {
   final RenameTagUseCase _renameTag = sl();
   final AddTagUseCase _addTag = sl();
   final RemoveTagUseCase _removeTag = sl();
+  final ConfirmReviewUseCase _confirmReview = sl();
 
   /// The last save waiting or on its way. The next one starts after it.
   Future<void> _saves = Future<void>.value();
@@ -46,6 +48,7 @@ class TagReviewBloc extends Bloc<TagReviewEvent, TagReviewState> {
     on<TagAdded>(_onTagAdded);
     on<TagRemoved>(_onTagRemoved);
     on<TagRemovalUndone>(_onRemovalUndone);
+    on<ReviewConfirmed>(_onConfirmed);
   }
 
   Future<void> _onStarted(
@@ -226,6 +229,29 @@ class TagReviewBloc extends Bloc<TagReviewEvent, TagReviewState> {
       message: saveErrorMessage,
       retry: TagRemovalUndone(event.photoId, event.tag, event.index),
     );
+  }
+
+  /// HU-19: the photos waiting for review are reviewed, and the screen goes
+  /// back to Recuerdos, whose notice goes away (HU-14, CA4). It goes after
+  /// the saves of tags still on their way, so none is left behind.
+  Future<void> _onConfirmed(
+    ReviewConfirmed event,
+    Emitter<TagReviewState> emit,
+  ) async {
+    if (state.confirmStatus != ReviewConfirmStatus.idle) return;
+    emit(state.copyWith(confirmStatus: ReviewConfirmStatus.confirming));
+    try {
+      await _inOrder(_confirmReview.call);
+      emit(state.copyWith(confirmStatus: ReviewConfirmStatus.confirmed));
+    } catch (e, stack) {
+      if (!_isConnectionProblem(e)) addError(e, stack);
+      emit(
+        state.copyWith(
+          confirmStatus: ReviewConfirmStatus.idle,
+          confirmError: AppException.messageFor(e),
+        ),
+      );
+    }
   }
 
   /// Keeps [photo] as the account has it, before its first change. Later

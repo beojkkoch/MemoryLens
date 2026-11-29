@@ -74,3 +74,11 @@ class TagRemovalUndone extends TagReviewEvent {
     return 'TagRemovalUndone($photoId, $tag, $index)';
   }
 }
+
+/// The person pressed «Confirmar todo y salir» (HU-19).
+class ReviewConfirmed extends TagReviewEvent {
+  @override
+  String toString() {
+    return 'ReviewConfirmed()';
+  }
+}
