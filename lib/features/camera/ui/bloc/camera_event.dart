@@ -40,3 +40,28 @@ class CameraLensSwitched extends CameraEvent {
     return 'CameraLensSwitched()';
   }
 }
+
+/// The shutter took a photo, saved at [path] in a temporary file (HU-32).
+class CameraPhotoCaptured extends CameraEvent {
+  final String path;
+
+  CameraPhotoCaptured(this.path);
+
+  @override
+  String toString() {
+    return 'CameraPhotoCaptured($path)';
+  }
+}
+
+/// The shutter was pressed but the camera could not take the photo.
+class CameraCaptureFailed extends CameraEvent {
+  final Object error;
+  final StackTrace stackTrace;
+
+  CameraCaptureFailed(this.error, this.stackTrace);
+
+  @override
+  String toString() {
+    return 'CameraCaptureFailed($error)';
+  }
+}

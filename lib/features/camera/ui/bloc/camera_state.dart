@@ -23,10 +23,19 @@ class CameraState {
   /// Friendly text when something failed, like opening the settings.
   final String? errorMessage;
 
+  /// Temporary file of the last photo taken. HU-33 saves and uploads it.
+  final String? lastPhotoPath;
+
+  /// Goes up with every failed capture, so the screen tells each one apart
+  /// even when the message is the same (HU-32 CA4).
+  final int captureFailures;
+
   const CameraState({
     this.access = CameraAccess.requesting,
     this.lens = CameraLens.back,
     this.errorMessage,
+    this.lastPhotoPath,
+    this.captureFailures = 0,
   });
 
   /// [errorMessage] is cleared unless it is passed again.
@@ -34,17 +43,22 @@ class CameraState {
     CameraAccess? access,
     CameraLens? lens,
     String? errorMessage,
+    String? lastPhotoPath,
+    int? captureFailures,
   }) {
     return CameraState(
       access: access ?? this.access,
       lens: lens ?? this.lens,
       errorMessage: errorMessage,
+      lastPhotoPath: lastPhotoPath ?? this.lastPhotoPath,
+      captureFailures: captureFailures ?? this.captureFailures,
     );
   }
 
   @override
   String toString() {
     return 'CameraState(access: ${access.name}, lens: ${lens.name}, '
-        'errorMessage: $errorMessage)';
+        'errorMessage: $errorMessage, lastPhotoPath: $lastPhotoPath, '
+        'captureFailures: $captureFailures)';
   }
 }
