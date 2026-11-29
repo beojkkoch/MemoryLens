@@ -38,7 +38,7 @@ Para crear una cuenta propia: **Regístrate** → llena los dos pasos (la contra
 2. **Recuerdos**: las fotos analizadas agrupadas por día (*«Hoy»*, *«Ayer»*, fechas). Desplázate hacia abajo para cargar más.
 3. Toca una foto → **Detalle**: título, descripción, fecha y categoría escritos por la IA. Abre una **factura** para ver *Tipo de compra* y *Monto total*.
 4. En el detalle cambia la categoría o el monto y toca **Hecho**; al volver a abrir la foto se ve lo corregido.
-5. Toma o descarga una foto nueva en el teléfono y vuelve a la app: aparece *«Analizando N fotos nuevas…»* y luego *«N nuevas fotos analizadas.»*.
+5. Toma o descarga una foto nueva en el teléfono y vuelve a la app: aparece *«Analizando N fotos nuevas…»* y luego *«N nuevas fotos analizadas.»*. Toca **Revisar etiquetas** para ver las fotos pendientes de revisión con sus etiquetas.
 6. Botón **Buscar con IA** → escribe *«factura del café»* y envía: ves *«Pensando…»* y luego las fotos que coinciden. Abre una con un toque. Prueba **+** (nueva conversación) y el botón de conversaciones (panel *«Búsquedas»*) para abrir o eliminar las anteriores.
 7. Ícono de persona → **Mi perfil** → **Cerrar sesión**.
 8. Con una **cuenta nueva** (sin fotos): **Permitir acceso a la galería** → **Permitir** en la ventana de la app y en la del sistema → **Analizando** muestra el progreso de importación y análisis → al llegar al 100 % abre **Recuerdos**.
@@ -111,7 +111,7 @@ Es la pantalla principal. Arriba a la derecha el icono de persona abre **Mi perf
 - **Si el sistema dice que no:** aparece *«Sin acceso a tus fotos no hay recuerdos para analizar»* y el botón sigue disponible para intentarlo otra vez. Si el sistema ya no vuelve a preguntar (permiso bloqueado) el mensaje trae **Abrir ajustes**; al volver de los ajustes con el permiso activado la app sigue a **Analizando**.
 
 - **Importación a medias:** si la app se cierra mientras importa, al abrir Recuerdos con el permiso aún activo vuelve sola a **Analizando** y continúa. No vuelve a preguntar nada.
-- **Fotos nuevas (HU-11):** con la galería ya conectada, cada vez que se abre Recuerdos o la app vuelve al frente se comparan las fotos del dispositivo con las ya importadas (`CountNewPhotosUseCase`). Si hay nuevas, se importan y analizan ahí mismo, sin pasar por **Analizando**, con los mismos pasos de HU-07 y HU-08 (`ImportNewPhotosUseCase`): no se resube ni se reanaliza nada ya procesado. Mientras tanto se ve *«Analizando N fotos nuevas…»*, y al terminar el aviso *«N nuevas fotos analizadas.»* con **Revisar etiquetas** (por ahora solo cierra el aviso, hasta que exista la revisión de etiquetas). N cuenta solo las fotos que la IA sí describió. Sin fotos nuevas no aparece nada, y si la persona retiró el permiso en el sistema la galería ni se lee. Si se corta la conexión, lo hecho queda guardado y la siguiente apertura sigue.
+- **Fotos nuevas (HU-11):** con la galería ya conectada, cada vez que se abre Recuerdos o la app vuelve al frente se comparan las fotos del dispositivo con las ya importadas (`CountNewPhotosUseCase`). Si hay nuevas, se importan y analizan ahí mismo, sin pasar por **Analizando**, con los mismos pasos de HU-07 y HU-08 (`ImportNewPhotosUseCase`): no se resube ni se reanaliza nada ya procesado. Mientras tanto se ve *«Analizando N fotos nuevas…»*, y al terminar el aviso *«N nuevas fotos analizadas.»* con **Revisar etiquetas**, que cierra el aviso y abre la [revisión de etiquetas](#10-revisar-etiquetas). El aviso todavía cuenta las fotos analizadas en esa corrida, no las pendientes de revisión (eso es HU-14). N cuenta solo las fotos que la IA sí describió. Sin fotos nuevas no aparece nada, y si la persona retiró el permiso en el sistema la galería ni se lee. Si se corta la conexión, lo hecho queda guardado y la siguiente apertura sigue.
 
 La app solo pide fotos con `permission_handler`, aislado en `GalleryPermissionDataSource`: en Android 13 o superior usa `READ_MEDIA_IMAGES`, en Android 12 o inferior el permiso de almacenamiento y en iOS `NSPhotoLibraryUsageDescription`. En iOS, si la persona elige solo algunas fotos (acceso limitado) cuenta como permiso concedido. En web y escritorio no hay permiso de fotos y se muestra un aviso.
 
@@ -168,6 +168,17 @@ Se abre desde **Buscar con IA** en Recuerdos (`/chat`). El argumento de la ruta 
 - **El historial (HU-24):** el botón de conversaciones abre el panel lateral **Búsquedas** con la lista, de la última actividad a la más antigua. Cada vez que se abre se vuelve a pedir la lista, así aparecen las conversaciones hechas en otro dispositivo. Tocar una la abre con todos sus mensajes y fotos y cierra el panel; se cierra también con la «x» o tocando fuera. La papelera (*«Eliminar [título]»*) pide confirmación; al eliminar la conversación abierta se abre la más reciente que quede, o una vacía si no queda ninguna. Eliminar borra la conversación, sus mensajes y los resultados (`on delete cascade`), nunca las fotos. El título es la primera pregunta (hasta 40 caracteres).
 - **Guardado en la cuenta (HU-25):** cada pregunta y cada respuesta, con sus fotos en orden, se guarda en cuanto existe con la función SQL `guardar_mensaje_chat` (crea la conversación con el primer mensaje, guarda los resultados con su posición y sube `conversacion.actualizada_en`, todo o nada). La RLS hace que cada persona vea y escriba solo en sus conversaciones y solo muestre fotos propias. Si el guardado falla se avisa con **Reintentar**, el mensaje se conserva y no se puede seguir hasta guardarlo para no desordenar la conversación; la pregunta que no se guardó se responde al reintentar. Si el archivo de una foto de una respuesta ya no está, esa foto muestra *«Foto no disponible»* en vez de fallar.
 
+### 10. Revisar etiquetas
+
+Se abre con **Revisar etiquetas** desde el aviso de Recuerdos (`/revisar-etiquetas`) y muestra las fotos que la IA acaba de analizar con sus etiquetas, para comprobar que son correctas (HU-16):
+
+- **Qué fotos:** las que están pendientes de revisión, es decir, las analizadas (`estado_analisis = 'listo'`) con `foto.revisada_en` en null, de la más recientemente analizada a la más antigua. Las fotos analizadas antes de esta historia también quedan pendientes.
+- **Encabezado:** *«Análisis completado»*, el título *«N fotos listas»* (*«1 foto lista»*), con N igual al total de fotos pendientes aunque todavía no se hayan cargado todas, y el texto *«Ajusta lo necesario. Si sales, se guardarán automáticamente»*.
+- **Tarjetas:** cada foto aparece en una tarjeta con su miniatura (firmada por 1 h; si no carga se ve un cuadro gris), su título y sus etiquetas como chips. El primer chip es la categoría; en una factura incluye también el tipo de compra y el monto, como *«Factura · Cafetería · $23.10»* (`InvoiceDetails.label()`). Como el tipo de compra también se guarda como etiqueta, no se repite entre los demás chips. Las etiquetas van en orden alfabético.
+- **Carga por partes:** llegan 30 fotos por página (`GetPendingReviewUseCase.pageSize`), y la siguiente se pide al acercarse al final, con un indicador mientras llega. Si una página falla, lo cargado se queda y el siguiente desplazamiento vuelve a intentarlo.
+- **Botones:** **Confirmar todo y salir** queda fijo abajo mientras la lista se desplaza. Por ahora solo regresa a Recuerdos: marcar las fotos como revisadas y guardar las ediciones llega con HU-19. El botón de volver también regresa a Recuerdos.
+- Sin fotos pendientes se muestra *«No hay fotos por revisar»* con **Volver a Recuerdos**, en vez de una lista vacía. Si la carga falla aparece **Reintentar**.
+
 ## Errores y falta de conexión
 
 - **Sin conexión:** si el dispositivo pierde la red aparece la franja *«Sin conexión»* arriba de cualquier pantalla y desaparece sola al reconectar. Solo detecta si hay red en el dispositivo; si hay wifi pero no hay internet, la pantalla que falle muestra el mensaje de conexión.
@@ -190,6 +201,8 @@ La importación de fotos necesita la migración `20261114120000_import_gallery_p
 
 Las correcciones del detalle necesitan la migración `20261115160000_save_photo_corrections.sql` (`guardar_correccion_foto`): corre `npx supabase db push`.
 
+La revisión de etiquetas necesita la migración `20261129120000_tag_review.sql` (columna `foto.revisada_en` y su índice): corre `npx supabase db push` antes de abrir **Revisar etiquetas**.
+
 El chat de búsqueda necesita la migración `20261123120000_chat_messages.sql` (`guardar_mensaje_chat` y `buscar_fotos_por_palabras`; las tablas ya existen desde `create_chat`): corre `npx supabase db push` antes de probar **Buscar con IA**.
 
 El análisis con IA necesita cuatro migraciones: `20261115120000_analyze_photos.sql` (pgvector, `estado_analisis`, embeddings y las funciones `guardar_analisis_foto` y `marcar_error_analisis_foto`), `20261115130000_invoice_details.sql` (moneda de las facturas; también devuelve a la cola, una sola vez, las facturas ya analizadas para leerles el monto) `20261115140000_analysis_retries.sql` (intentos por foto y `registrar_fallo_analisis_foto`) y `20261115150000_retry_failed_photos.sql` (`reintentar_fotos_no_analizadas`, para el botón **Reintentar**). Además necesita la Edge Function con su clave de Gemini. La clave se saca gratis en [Google AI Studio](https://aistudio.google.com/apikey):
@@ -211,7 +224,7 @@ En Dashboard › Authentication › URL Configuration, usa `http://localhost:300
 Basado en el modelo entidad-relación del proyecto:
 
 - **Cuenta y acceso:** `usuario`, `interes`, `usuario_interes`, `escaneo_galeria`.
-- **Fotos y etiquetas:** `categoria`, `foto`, `etiqueta`, `foto_etiqueta`.
+- **Fotos y etiquetas:** `categoria`, `foto`, `etiqueta`, `foto_etiqueta`. `foto.revisada_en` dice cuándo la persona confirmó las etiquetas de una foto; en null, una foto analizada está pendiente de revisión (HU-16).
 - **Búsqueda con IA (chat):** `conversacion`, `mensaje`, `resultado_mensaje` (las fotos de cada respuesta, con su `posicion`). Se escriben con `guardar_mensaje_chat`; borrar una conversación borra en cascada sus mensajes y resultados, no las fotos.
 - **Errores de la app:** `registro_error` (solo inserción, sin lectura desde la app).
 
@@ -262,6 +275,10 @@ lib/
       domain/            conversaciones y mensajes, contratos (`ChatRepository`, y `PhotoSearchRepository` para la búsqueda) y casos de uso para preguntar, guardar, listar, abrir y eliminar
       data/              conversaciones y mensajes en Supabase (`guardar_mensaje_chat`) y la búsqueda provisional por palabras
       ui/                ChatBloc, pantalla del chat, burbujas, «Pensando…» y el panel Búsquedas
+    tag_review/
+      domain/            foto por revisar (ReviewPhoto, con su chip de categoría y factura), páginas y casos de uso para contar y listar las pendientes
+      data/              fotos analizadas sin revisar con su categoría y etiquetas embebidas, y miniaturas firmadas
+      ui/                TagReviewBloc, pantalla Revisar etiquetas, tarjetas y chips
     analyzing/ui/        pantalla Analizando (importando, esperando conexión, error y «Listo»)
     register/ui/         RegisterBloc y pantalla de registro con caracterización
     welcome/ui/          pantalla inicial con los botones a inicio de sesión y registro
