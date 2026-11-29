@@ -26,6 +26,10 @@ class FakeChatRepository implements ChatRepository {
   /// When set, [saveMessage] waits for it.
   Completer<void>? saveGate;
 
+  /// When set, [saveMessage] waits for it with the answers of the assistant
+  /// only, like a slow save right after the answer shows.
+  Completer<void>? answerSaveGate;
+
   /// Every save, as (conversation id, message, title).
   final List<(String, ChatMessage, String?)> saves = [];
 
@@ -76,6 +80,7 @@ class FakeChatRepository implements ChatRepository {
     String? title,
   }) async {
     await saveGate?.future;
+    if (!message.isUser) await answerSaveGate?.future;
     if (saveError != null) throw saveError!;
     if (!message.isUser && answerSaveError != null) throw answerSaveError!;
     saves.add((conversationId, message, title));

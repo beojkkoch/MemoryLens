@@ -613,4 +613,83 @@ void main() {
       expect(chat.deleted, isEmpty);
     });
   });
+
+  group('while the answer is being saved', () {
+    /// Asks [question] and waits until the answer shows, with its save held.
+    Future<ChatBloc> answerShownButNotSaved(String question) async {
+      chat.answerSaveGate = Completer<void>();
+      final bloc = await open();
+      bloc.add(ChatQuestionSent(question));
+      await bloc.stream.firstWhere((s) => s.messages.length == 2);
+      return bloc;
+    }
+
+    test('the conversation cannot change, so the answer is not given to '
+        'another one', () async {
+      final bloc = await answerShownButNotSaved('perros');
+      final first = bloc.state.conversation.id;
+      expect(bloc.state.saving, isTrue);
+      expect(bloc.state.canSwitchConversation, isFalse);
+
+      bloc.add(ChatNewConversationRequested());
+      await pumpEventQueue();
+      chat.answerSaveGate!.complete();
+      await pumpEventQueue();
+
+      expect(bloc.state.conversation.id, first);
+      expect(bloc.state.conversation.title, 'perros');
+      expect([for (final c in bloc.state.conversations) c.title], ['perros']);
+      expect(bloc.state.saving, isFalse);
+      // Once it is saved, a new conversation can open.
+      bloc.add(ChatNewConversationRequested());
+      await pumpEventQueue();
+      expect(bloc.state.conversation.id, isNot(first));
+      expect(bloc.state.conversation.title, 'Nueva búsqueda');
+    });
+
+    test('another question waits, so the account keeps the order', () async {
+      final bloc = await answerShownButNotSaved('perros');
+      final id = bloc.state.conversation.id;
+
+      bloc.add(ChatQuestionSent('gatos'));
+      await pumpEventQueue();
+      expect(bloc.state.messages, hasLength(2));
+
+      chat.answerSaveGate!.complete();
+      await pumpEventQueue();
+      bloc.add(ChatQuestionSent('gatos'));
+      await bloc.stream.firstWhere((s) => s.messages.length == 4 && !s.saving);
+
+      expect(
+        [for (final m in chat.savedMessages(id)) '${m.role.name}: ${m.text}'],
+        [
+          'user: perros',
+          'assistant: No encontré fotos que coincidan',
+          'user: gatos',
+          'assistant: No encontré fotos que coincidan',
+        ],
+      );
+    });
+
+    test('a save that fails keeps it in its own conversation', () async {
+      chat.answerSaveError = const AppException(
+        'No pudimos conectarnos.',
+        kind: AppErrorKind.network,
+      );
+      final bloc = await answerShownButNotSaved('perros');
+      final first = bloc.state.conversation.id;
+
+      bloc.add(ChatNewConversationRequested());
+      chat.answerSaveGate!.complete();
+      await pumpEventQueue();
+      expect(bloc.state.pendingSave, isNotNull);
+      expect(bloc.state.conversation.id, first);
+
+      chat.answerSaveError = null;
+      bloc.add(ChatSaveRetried());
+      await bloc.stream.firstWhere((s) => s.pendingSave == null && !s.saving);
+
+      expect(chat.saves.map((s) => s.$1).toSet(), {first});
+    });
+  });
 }
