@@ -1,18 +1,27 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 
+import 'package:memorylens/features/camera/ui/bloc/camera_state.dart';
 import 'package:memorylens/theme/app_theme.dart';
 
-/// Live image of the back camera, filling the screen. Only built once the
+/// Live image of the chosen camera, filling the screen, with [overlay] (the
+/// frame and the controls) on top once the image is live. Only built once the
 /// permission is granted.
 ///
 /// The camera is released when the app leaves the foreground and opened again
 /// when it comes back, as the camera plugin asks for. If it cannot be opened
 /// a message replaces the black preview, with a way back home.
 class CameraPreviewView extends StatefulWidget {
+  final CameraLens lens;
+  final Widget overlay;
   final Function() onGoHome;
 
-  const CameraPreviewView({super.key, required this.onGoHome});
+  const CameraPreviewView({
+    super.key,
+    required this.lens,
+    required this.overlay,
+    required this.onGoHome,
+  });
 
   @override
   State<CameraPreviewView> createState() {
@@ -45,6 +54,16 @@ class _CameraPreviewViewState extends State<CameraPreviewView>
     super.dispose();
   }
 
+  /// Swapping the camera releases the one in use and opens the other.
+  @override
+  void didUpdateWidget(CameraPreviewView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.lens != widget.lens) {
+      _release();
+      _open();
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive ||
@@ -62,12 +81,16 @@ class _CameraPreviewViewState extends State<CameraPreviewView>
     try {
       final cameras = await availableCameras();
       if (cameras.isEmpty) throw CameraException('noCamera', null);
-      final back = cameras.firstWhere(
-        (camera) => camera.lensDirection == CameraLensDirection.back,
+      final wanted = widget.lens == CameraLens.front
+          ? CameraLensDirection.front
+          : CameraLensDirection.back;
+      // A device with a single camera keeps using it.
+      final camera = cameras.firstWhere(
+        (camera) => camera.lensDirection == wanted,
         orElse: () => cameras.first,
       );
       controller = CameraController(
-        back,
+        camera,
         ResolutionPreset.high,
         enableAudio: false,
       );
@@ -107,15 +130,21 @@ class _CameraPreviewViewState extends State<CameraPreviewView>
       );
     }
     // The preview size comes in landscape; in portrait the sides swap.
-    return SizedBox.expand(
-      child: FittedBox(
-        fit: BoxFit.cover,
-        child: SizedBox(
-          width: size.height,
-          height: size.width,
-          child: CameraPreview(controller),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ClipRect(
+          child: FittedBox(
+            fit: BoxFit.cover,
+            child: SizedBox(
+              width: size.height,
+              height: size.width,
+              child: CameraPreview(controller),
+            ),
+          ),
         ),
-      ),
+        widget.overlay,
+      ],
     );
   }
 }

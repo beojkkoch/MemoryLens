@@ -13,24 +13,38 @@ enum CameraAccess {
   blocked,
 }
 
+/// Which camera the preview uses. The back one by default (HU-31 CA3).
+enum CameraLens { back, front }
+
 class CameraState {
   final CameraAccess access;
+  final CameraLens lens;
 
   /// Friendly text when something failed, like opening the settings.
   final String? errorMessage;
 
-  const CameraState({this.access = CameraAccess.requesting, this.errorMessage});
+  const CameraState({
+    this.access = CameraAccess.requesting,
+    this.lens = CameraLens.back,
+    this.errorMessage,
+  });
 
   /// [errorMessage] is cleared unless it is passed again.
-  CameraState copyWith({CameraAccess? access, String? errorMessage}) {
+  CameraState copyWith({
+    CameraAccess? access,
+    CameraLens? lens,
+    String? errorMessage,
+  }) {
     return CameraState(
       access: access ?? this.access,
+      lens: lens ?? this.lens,
       errorMessage: errorMessage,
     );
   }
 
   @override
   String toString() {
-    return 'CameraState(access: ${access.name}, errorMessage: $errorMessage)';
+    return 'CameraState(access: ${access.name}, lens: ${lens.name}, '
+        'errorMessage: $errorMessage)';
   }
 }

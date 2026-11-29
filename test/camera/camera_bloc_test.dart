@@ -90,4 +90,22 @@ void main() {
       'La cámara solo está disponible en la app móvil.',
     );
   });
+
+  test('the back camera is the default and the switch swaps it', () async {
+    await send([CameraStarted()]);
+    expect(bloc.state.lens, CameraLens.back);
+
+    await send([CameraLensSwitched()]);
+    expect(bloc.state.lens, CameraLens.front);
+
+    await send([CameraLensSwitched()]);
+    expect(bloc.state.lens, CameraLens.back);
+  });
+
+  test('the switch does nothing without the permission', () async {
+    permission.requestResult = CameraPermissionStatus.denied;
+    await send([CameraStarted(), CameraLensSwitched()]);
+
+    expect(bloc.state.lens, CameraLens.back);
+  });
 }
