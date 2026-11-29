@@ -54,12 +54,18 @@ typedef _OpenField = (String photoId, String? tag);
 class _TagReviewScreenState extends State<TagReviewScreen> {
   /// Kept, so a field that closes while the screen goes away can still hand
   /// over what was typed.
-  late final TagReviewBloc _bloc = context.read<TagReviewBloc>();
+  late final TagReviewBloc _bloc;
 
   _OpenField? _open;
 
   /// The photos in edit mode, whose tags show their «x» (HU-18, CA5).
   final Set<String> _removing = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _bloc = context.read<TagReviewBloc>();
+  }
 
   void _openField(_OpenField field) {
     setState(() => _open = field);
@@ -146,6 +152,9 @@ class _TagReviewScreenState extends State<TagReviewScreen> {
       SnackBar(
         content: const Text('Etiqueta eliminada'),
         duration: TagReviewScreen.undoDuration,
+        // A snack bar with an action stays until closed unless told
+        // otherwise; «Deshacer» only lasts a few seconds (CA6).
+        persist: false,
         action: SnackBarAction(
           label: 'Deshacer',
           onPressed: () => _send(
