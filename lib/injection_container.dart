@@ -1,4 +1,33 @@
 import 'package:get_it/get_it.dart';
+import 'package:memorylens/features/photo_detail/data/repository/photo_detail_repository_impl.dart';
+import 'package:memorylens/features/photo_detail/data/source/supabase_photo_detail_data_source.dart';
+import 'package:memorylens/features/photo_detail/domain/repository/photo_detail_repository.dart';
+import 'package:memorylens/features/photo_detail/domain/usecases/get_categories_usecase.dart';
+import 'package:memorylens/features/photo_detail/domain/usecases/get_photo_detail_usecase.dart';
+import 'package:memorylens/features/photo_detail/domain/usecases/save_photo_edit_usecase.dart';
+import 'package:memorylens/features/photo_detail/ui/bloc/photo_detail_bloc.dart';
+import 'package:memorylens/features/chat/data/repository/chat_repository_impl.dart';
+import 'package:memorylens/features/chat/data/repository/photo_search_repository_impl.dart';
+import 'package:memorylens/features/chat/data/source/supabase_chat_data_source.dart';
+import 'package:memorylens/features/chat/data/source/supabase_photo_search_data_source.dart';
+import 'package:memorylens/features/chat/domain/repository/chat_repository.dart';
+import 'package:memorylens/features/chat/domain/repository/photo_search_repository.dart';
+import 'package:memorylens/features/chat/domain/usecases/answer_question_usecase.dart';
+import 'package:memorylens/features/chat/domain/usecases/delete_conversation_usecase.dart';
+import 'package:memorylens/features/chat/domain/usecases/get_chat_messages_usecase.dart';
+import 'package:memorylens/features/chat/domain/usecases/get_conversations_usecase.dart';
+import 'package:memorylens/features/chat/domain/usecases/save_chat_message_usecase.dart';
+import 'package:memorylens/features/chat/domain/usecases/start_conversation_usecase.dart';
+import 'package:memorylens/features/chat/ui/bloc/chat_bloc.dart';
+import 'package:memorylens/features/tag_review/data/repository/tag_review_repository_impl.dart';
+import 'package:memorylens/features/tag_review/data/source/supabase_tag_review_data_source.dart';
+import 'package:memorylens/features/tag_review/domain/repository/tag_review_repository.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/count_pending_review_usecase.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/get_pending_review_usecase.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/rename_tag_usecase.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/add_tag_usecase.dart';
+import 'package:memorylens/features/tag_review/domain/usecases/remove_tag_usecase.dart';
+import 'package:memorylens/features/tag_review/ui/bloc/tag_review_bloc.dart';
 import 'package:memorylens/features/auth/data/repository/auth_repository_impl.dart';
 import 'package:memorylens/features/auth/data/repository/interest_repository_impl.dart';
 import 'package:memorylens/features/auth/data/repository/profile_repository_impl.dart';
@@ -59,7 +88,9 @@ import 'package:memorylens/features/photo_analysis/domain/usecases/retry_failed_
 import 'package:memorylens/features/photo_analysis/ui/bloc/photo_analysis_bloc.dart';
 import 'package:memorylens/features/memories/data/source/supabase_photo_data_source.dart';
 import 'package:memorylens/features/memories/domain/repository/photo_repository.dart';
+import 'package:memorylens/features/memories/domain/usecases/count_analyzed_photos_usecase.dart';
 import 'package:memorylens/features/memories/domain/usecases/count_photos_usecase.dart';
+import 'package:memorylens/features/memories/domain/usecases/get_memories_usecase.dart';
 import 'package:memorylens/features/memories/ui/bloc/memories_bloc.dart';
 import 'package:memorylens/features/auth/domain/usecases/sign_up_usecase.dart';
 import 'package:memorylens/features/profile/ui/bloc/profile_bloc.dart';
@@ -85,6 +116,10 @@ void initDependencies() {
   sl.registerLazySingleton(() => SupabaseImportScanDataSource());
   sl.registerLazySingleton(() => SupabasePhotoAnalysisDataSource());
   sl.registerLazySingleton(() => CameraPermissionDataSource());
+  sl.registerLazySingleton(() => SupabasePhotoDetailDataSource());
+  sl.registerLazySingleton(() => SupabaseChatDataSource());
+  sl.registerLazySingleton(() => SupabasePhotoSearchDataSource());
+  sl.registerLazySingleton(() => SupabaseTagReviewDataSource());
 
   //Repositories
   sl.registerLazySingleton<AuthRepository>(() => AuthRepositoryImpl());
@@ -113,6 +148,16 @@ void initDependencies() {
   sl.registerLazySingleton<CameraPermissionRepository>(
     () => CameraPermissionRepositoryImpl(),
   );
+  sl.registerLazySingleton<PhotoDetailRepository>(
+    () => PhotoDetailRepositoryImpl(),
+  );
+  sl.registerLazySingleton<ChatRepository>(() => ChatRepositoryImpl());
+  sl.registerLazySingleton<PhotoSearchRepository>(
+    () => PhotoSearchRepositoryImpl(),
+  );
+  sl.registerLazySingleton<TagReviewRepository>(
+    () => TagReviewRepositoryImpl(),
+  );
 
   //Use cases
   sl.registerLazySingleton(() => GetInterestsUseCase());
@@ -126,6 +171,8 @@ void initDependencies() {
   sl.registerLazySingleton(() => CheckGalleryAccessUseCase());
   sl.registerLazySingleton(() => OpenGallerySettingsUseCase());
   sl.registerLazySingleton(() => CountPhotosUseCase());
+  sl.registerLazySingleton(() => GetMemoriesUseCase());
+  sl.registerLazySingleton(() => CountAnalyzedPhotosUseCase());
   sl.registerLazySingleton(() => ImportGalleryPhotosUseCase());
   sl.registerLazySingleton(() => HasPendingImportUseCase());
   sl.registerLazySingleton(() => AnalyzePendingPhotosUseCase());
@@ -136,6 +183,20 @@ void initDependencies() {
   sl.registerLazySingleton(() => RequestCameraAccessUseCase());
   sl.registerLazySingleton(() => CheckCameraAccessUseCase());
   sl.registerLazySingleton(() => OpenCameraSettingsUseCase());
+  sl.registerLazySingleton(() => GetPhotoDetailUseCase());
+  sl.registerLazySingleton(() => GetCategoriesUseCase());
+  sl.registerLazySingleton(() => SavePhotoEditUseCase());
+  sl.registerLazySingleton(() => GetConversationsUseCase());
+  sl.registerLazySingleton(() => GetChatMessagesUseCase());
+  sl.registerLazySingleton(() => StartConversationUseCase());
+  sl.registerLazySingleton(() => SaveChatMessageUseCase());
+  sl.registerLazySingleton(() => AnswerQuestionUseCase());
+  sl.registerLazySingleton(() => DeleteConversationUseCase());
+  sl.registerLazySingleton(() => CountPendingReviewUseCase());
+  sl.registerLazySingleton(() => GetPendingReviewUseCase());
+  sl.registerLazySingleton(() => RenameTagUseCase());
+  sl.registerLazySingleton(() => AddTagUseCase());
+  sl.registerLazySingleton(() => RemoveTagUseCase());
 
   //Observers
   sl.registerLazySingleton(() => ScreenTracker());
@@ -152,4 +213,7 @@ void initDependencies() {
   sl.registerFactory(() => GalleryImportBloc());
   sl.registerFactory(() => PhotoAnalysisBloc());
   sl.registerFactory(() => CameraBloc());
+  sl.registerFactory(() => PhotoDetailBloc());
+  sl.registerFactory(() => ChatBloc());
+  sl.registerFactory(() => TagReviewBloc());
 }

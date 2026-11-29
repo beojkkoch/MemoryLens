@@ -23,13 +23,22 @@ import 'package:memorylens/features/photo_analysis/ui/bloc/photo_analysis_bloc.d
 import 'package:memorylens/features/login/ui/screens/login_screen.dart';
 import 'package:memorylens/features/memories/ui/bloc/memories_bloc.dart';
 import 'package:memorylens/features/memories/ui/bloc/memories_event.dart';
+import 'package:memorylens/features/chat/ui/bloc/chat_bloc.dart';
+import 'package:memorylens/features/chat/ui/bloc/chat_event.dart';
+import 'package:memorylens/features/chat/ui/screens/chat_screen.dart';
 import 'package:memorylens/features/memories/ui/screens/memories_screen.dart';
+import 'package:memorylens/features/photo_detail/ui/bloc/photo_detail_bloc.dart';
+import 'package:memorylens/features/photo_detail/ui/bloc/photo_detail_event.dart';
+import 'package:memorylens/features/photo_detail/ui/screens/photo_detail_screen.dart';
 import 'package:memorylens/features/profile/ui/bloc/profile_bloc.dart';
 import 'package:memorylens/features/profile/ui/bloc/profile_event.dart';
 import 'package:memorylens/features/profile/ui/screens/profile_screen.dart';
 import 'package:memorylens/features/register/ui/bloc/register_bloc.dart';
 import 'package:memorylens/features/register/ui/screens/confirm_email_screen.dart';
 import 'package:memorylens/features/register/ui/screens/register_screen.dart';
+import 'package:memorylens/features/tag_review/ui/bloc/tag_review_bloc.dart';
+import 'package:memorylens/features/tag_review/ui/bloc/tag_review_event.dart';
+import 'package:memorylens/features/tag_review/ui/screens/tag_review_screen.dart';
 import 'package:memorylens/features/welcome/ui/screens/welcome_screen.dart';
 import 'package:memorylens/theme/app_theme.dart';
 
@@ -112,6 +121,32 @@ class App extends StatelessWidget {
           '/camara': (_) => BlocProvider(
             create: (_) => sl<CameraBloc>()..add(CameraStarted()),
             child: const CameraScreen(),
+          ),
+          // The id of the photo comes as the argument, from Recuerdos or the
+          // chat (HU-28).
+          '/foto': (context) {
+            final photoId =
+                ModalRoute.of(context)!.settings.arguments as String;
+            return BlocProvider(
+              create: (_) =>
+                  sl<PhotoDetailBloc>()..add(PhotoDetailRequested(photoId)),
+              child: PhotoDetailScreen(photoId: photoId),
+            );
+          },
+          // The conversation to open comes as the argument; without it the
+          // latest one opens (HU-20, HU-24).
+          '/chat': (context) {
+            final conversationId =
+                ModalRoute.of(context)!.settings.arguments as String?;
+            return BlocProvider(
+              create: (_) => sl<ChatBloc>()..add(ChatStarted(conversationId)),
+              child: ChatScreen(conversationId: conversationId),
+            );
+          },
+          // The photos the AI just analyzed with their tags (HU-16).
+          '/revisar-etiquetas': (_) => BlocProvider(
+            create: (_) => sl<TagReviewBloc>()..add(TagReviewStarted()),
+            child: const TagReviewScreen(),
           ),
           '/profile': (_) => BlocProvider(
             create: (_) => sl<ProfileBloc>()..add(ProfileRequested()),

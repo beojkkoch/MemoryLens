@@ -11,12 +11,15 @@ import 'package:memorylens/features/memories/ui/bloc/memories_state.dart';
 import 'package:memorylens/features/memories/ui/widgets/access_denied_notice.dart';
 import 'package:memorylens/features/memories/ui/widgets/empty_memories_view.dart';
 import 'package:memorylens/features/memories/ui/widgets/gallery_consent_dialog.dart';
+import 'package:memorylens/features/memories/ui/widgets/memories_grid.dart';
 import 'package:memorylens/features/memories/ui/widgets/memories_header.dart';
+import 'package:memorylens/features/memories/ui/widgets/memory_dates.dart';
 import 'package:memorylens/features/memories/ui/widgets/new_photos_notice.dart';
 import 'package:memorylens/theme/app_theme.dart';
 
 /// Home of the app. While the gallery is not connected it invites the person
-/// to connect it. Needs a MemoriesBloc above it.
+/// to connect it; then it shows the analyzed photos grouped by date (HU-12).
+/// Needs a MemoriesBloc above it.
 class MemoriesScreen extends StatefulWidget {
   const MemoriesScreen({super.key});
 
@@ -75,10 +78,12 @@ class _MemoriesScreenState extends State<MemoriesScreen>
         builder: (context, state) {
           final showConnect =
               state.status == MemoriesStatus.ready && !state.hasPhotos;
+          final newest = state.newestTakenAt;
           return Scaffold(
             backgroundColor: AppColors.canvas,
             appBar: MemoryLensAppBar(
               title: 'Recuerdos',
+              subtitle: newest == null ? null : MemoryDates.monthLabel(newest),
               actions: [
                 // Temporary entry point: HU-13 moves it to a floating button.
                 IconButton(
@@ -94,6 +99,14 @@ class _MemoriesScreenState extends State<MemoriesScreen>
               ],
             ),
             body: _body(context, state),
+            // Opens the chat on its latest conversation (HU-13, HU-20).
+            floatingActionButton: state.status == MemoriesStatus.ready
+                ? FloatingActionButton.extended(
+                    onPressed: () => Navigator.pushNamed(context, '/chat'),
+                    icon: const Icon(Icons.auto_awesome),
+                    label: const Text('Buscar con IA'),
+                  )
+                : null,
             bottomNavigationBar: showConnect
                 ? _ConnectBar(
                     isLoading: state.access == GalleryAccess.requesting,
@@ -108,7 +121,7 @@ class _MemoriesScreenState extends State<MemoriesScreen>
   Widget _body(BuildContext context, MemoriesState state) {
     switch (state.status) {
       case MemoriesStatus.loading:
-        return const Center(child: CircularProgressIndicator());
+        return const MemoriesGridPlaceholder();
       case MemoriesStatus.failure:
         return ErrorRetryView(
           message: state.errorMessage ?? 'No se pudieron cargar tus recuerdos',
@@ -119,25 +132,41 @@ class _MemoriesScreenState extends State<MemoriesScreen>
           children: [
             MemoriesHeader(
               connected: state.hasPhotos,
-              photoCount: state.photoCount,
+              photoCount: state.analyzedCount,
             ),
             if (state.newPhotos > 0) NewPhotosProgress(count: state.newPhotos),
             if (state.newPhotosAnalyzed > 0)
               NewPhotosNotice(
                 count: state.newPhotosAnalyzed,
-                // The review of the tags has no screen yet: for now it only
-                // closes the notice.
-                onReview: () => context.read<MemoriesBloc>().add(
-                  NewPhotosNoticeDismissed(),
-                ),
+                // Opens the review of the tags (HU-16). The notice is closed,
+                // so it does not count the same photos again.
+                onReview: () {
+                  context.read<MemoriesBloc>().add(NewPhotosNoticeDismissed());
+                  Navigator.pushNamed(context, '/revisar-etiquetas');
+                },
                 onDismiss: () => context.read<MemoriesBloc>().add(
                   NewPhotosNoticeDismissed(),
                 ),
               ),
+            // With no analyzed photo there is no empty grid, only the empty
+            // gallery (CA10).
             Expanded(
-              child: state.hasPhotos
-                  ? const _PhotosPlaceholder()
-                  : _EmptyBody(state: state),
+              child: state.groups.isEmpty
+                  ? _EmptyBody(state: state)
+                  : MemoriesGrid(
+                      groups: state.groups,
+                      loadingMore: state.loadingMore,
+                      onNearEnd: () => context.read<MemoriesBloc>().add(
+                        MoreMemoriesRequested(),
+                      ),
+                      // Pushed on top, so Recuerdos and its scroll stay
+                      // below (CA7).
+                      onOpen: (photo) => Navigator.pushNamed(
+                        context,
+                        '/foto',
+                        arguments: photo.id,
+                      ),
+                    ),
             ),
           ],
         );
@@ -173,25 +202,6 @@ class _EmptyBody extends StatelessWidget {
           ErrorMessage(message: state.errorMessage!),
         ],
       ],
-    );
-  }
-}
-
-/// Stands in for the photo grid until it is built.
-class _PhotosPlaceholder extends StatelessWidget {
-  const _PhotosPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Center(
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 24),
-        child: Text(
-          'Tus recuerdos aparecerán aquí',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
-        ),
-      ),
     );
   }
 }

@@ -1,0 +1,99 @@
+import 'package:memorylens/features/tag_review/domain/entities/review_list.dart';
+import 'package:memorylens/features/tag_review/ui/bloc/tag_review_event.dart';
+
+/// How the load of the review went.
+enum TagReviewStatus { loading, ready, failure }
+
+/// A change of a tag that could not be done: a rename (HU-17), a new tag, a
+/// removal or its undo (HU-18). The chips already show how things were.
+class TagChangeFailure {
+  final String message;
+
+  /// The same change again, for «Reintentar», so nothing has to be typed
+  /// twice. Null for a rule the person has to fix, like a repeated tag.
+  final TagReviewEvent? retry;
+
+  const TagChangeFailure({required this.message, this.retry});
+
+  bool get canRetry => retry != null;
+
+  @override
+  String toString() => 'TagChangeFailure($message, retry: $retry)';
+}
+
+/// A tag the person just removed, for «Deshacer» (HU-18, CA6).
+class RemovedTag {
+  final String photoId;
+  final String tag;
+
+  /// Where it was among the tags of the photo.
+  final int index;
+
+  const RemovedTag({
+    required this.photoId,
+    required this.tag,
+    required this.index,
+  });
+
+  @override
+  String toString() => 'RemovedTag($photoId, $tag, $index)';
+}
+
+/// Single state of the review of the tags (HU-16).
+class TagReviewState {
+  final TagReviewStatus status;
+
+  /// How many photos wait for review, for «N fotos listas» (CA1). It counts
+  /// every one, also the ones of the pages not loaded yet.
+  final int pendingCount;
+
+  /// The photos loaded so far.
+  final ReviewList list;
+
+  /// The next page is on its way.
+  final bool loadingMore;
+
+  /// Why the review could not be loaded.
+  final String? errorMessage;
+
+  /// Why the last change of a tag failed. It is not carried over, so every
+  /// change of the state clears it after it was shown.
+  final TagChangeFailure? tagFailure;
+
+  /// The tag that was just removed. Not carried over either.
+  final RemovedTag? removedTag;
+
+  const TagReviewState({
+    this.status = TagReviewStatus.loading,
+    this.pendingCount = 0,
+    this.list = ReviewList.empty,
+    this.loadingMore = false,
+    this.errorMessage,
+    this.tagFailure,
+    this.removedTag,
+  });
+
+  TagReviewState copyWith({
+    ReviewList? list,
+    bool? loadingMore,
+    TagChangeFailure? tagFailure,
+    RemovedTag? removedTag,
+  }) {
+    return TagReviewState(
+      status: status,
+      pendingCount: pendingCount,
+      list: list ?? this.list,
+      loadingMore: loadingMore ?? this.loadingMore,
+      errorMessage: errorMessage,
+      tagFailure: tagFailure,
+      removedTag: removedTag,
+    );
+  }
+
+  @override
+  String toString() {
+    return 'TagReviewState(status: ${status.name}, pending: $pendingCount, '
+        'list: $list, loadingMore: $loadingMore, error: $errorMessage, '
+        'tagFailure: $tagFailure, removedTag: $removedTag)';
+  }
+}
