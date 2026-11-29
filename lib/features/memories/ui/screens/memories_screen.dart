@@ -132,11 +132,12 @@ class _MemoriesScreenState extends State<MemoriesScreen>
             if (state.newPhotosAnalyzed > 0)
               NewPhotosNotice(
                 count: state.newPhotosAnalyzed,
-                // The review of the tags has no screen yet: for now it only
-                // closes the notice.
-                onReview: () => context.read<MemoriesBloc>().add(
-                  NewPhotosNoticeDismissed(),
-                ),
+                // Opens the review of the tags (HU-16). The notice is closed,
+                // so it does not count the same photos again.
+                onReview: () {
+                  context.read<MemoriesBloc>().add(NewPhotosNoticeDismissed());
+                  Navigator.pushNamed(context, '/revisar-etiquetas');
+                },
                 onDismiss: () => context.read<MemoriesBloc>().add(
                   NewPhotosNoticeDismissed(),
                 ),
