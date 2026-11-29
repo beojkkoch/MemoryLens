@@ -1,6 +1,11 @@
 // deno test --allow-env supabase/functions/analizar-fotos
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
-import { type Descripcion, limpiarFactura, textoParaBuscar } from "./gemini.ts";
+import {
+  type Descripcion,
+  limpiarEtiquetas,
+  limpiarFactura,
+  textoParaBuscar,
+} from "./gemini.ts";
 
 Deno.test("una factura legible guarda tipo, monto y moneda", () => {
   assertEquals(
@@ -54,4 +59,11 @@ Deno.test("las fotos que no son facturas no hablan de compras (CA5)", () => {
   };
 
   assertEquals(textoParaBuscar(comida).includes("Total"), false);
+});
+
+Deno.test("las etiquetas llegan con un solo espacio entre palabras", () => {
+  assertEquals(
+    limpiarEtiquetas([" café  con\tleche ", "perro", "   ", 3, null]),
+    ["café con leche", "perro"],
+  );
 });
