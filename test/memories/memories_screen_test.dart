@@ -86,6 +86,7 @@ void main() {
           ),
           '/analizando': (_) => analyzingRoute(),
           '/chat': (_) => const Scaffold(body: Text('Chat abierto')),
+          '/camara': (_) => const Scaffold(body: Text('Cámara abierta')),
           '/revisar-etiquetas': (_) =>
               const Scaffold(body: Text('Revisión abierta')),
           '/foto': (context) {
@@ -394,7 +395,7 @@ void main() {
     });
   });
 
-  group('search with AI (HU-13, HU-20)', () {
+  group('floating buttons: camera and search with AI (HU-13, HU-20)', () {
     testWidgets('the «Buscar con IA» button opens the chat', (tester) async {
       photos.photoCount = 1;
       photos.analyzedPhotos = [
@@ -417,10 +418,31 @@ void main() {
       ];
       await pumpMemories(tester);
 
-      final button = tester.getRect(find.byType(FloatingActionButton));
+      final button = tester.getRect(find.text('Buscar con IA'));
+      final camera = tester.getRect(find.byTooltip('Abrir cámara'));
       final lastTile = tester.getRect(find.byType(MemoryTile).last);
       // Room under the tiles even when everything is on screen.
       expect(button.top, greaterThanOrEqualTo(lastTile.bottom));
+      expect(camera.top, greaterThanOrEqualTo(lastTile.bottom));
+    });
+
+    testWidgets('the camera button sits next to it and opens the camera', (
+      tester,
+    ) async {
+      photos.photoCount = 1;
+      photos.analyzedPhotos = [
+        memoryPhoto('p1', takenAt: DateTime(2024, 6, 15, 9)),
+      ];
+      await pumpMemories(tester);
+
+      final camera = tester.getRect(find.byTooltip('Abrir cámara'));
+      final chat = tester.getRect(find.text('Buscar con IA'));
+      expect(camera.right, lessThan(chat.left));
+
+      await tester.tap(find.byTooltip('Abrir cámara'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cámara abierta'), findsOneWidget);
     });
   });
 

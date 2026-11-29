@@ -9,7 +9,7 @@ import 'package:memorylens/features/error_handling/domain/entities/app_exception
 import 'package:memorylens/injection_container.dart';
 
 /// Decides whether the camera screen shows the preview or explains why it
-/// cannot (HU-34).
+/// cannot (HU-34), and which camera the preview uses (HU-31).
 ///
 /// When the person comes back to the app the permission is read again, so
 /// turning it on in the settings brings the preview without restarting the
@@ -24,6 +24,15 @@ class CameraBloc extends Bloc<CameraEvent, CameraState> {
     on<CameraAccessRetried>(_onRequest);
     on<CameraSettingsRequested>(_onSettingsRequested);
     on<CameraResumed>(_onResumed);
+    on<CameraLensSwitched>(_onLensSwitched);
+  }
+
+  void _onLensSwitched(CameraLensSwitched event, Emitter<CameraState> emit) {
+    if (state.access != CameraAccess.granted) return;
+    final next = state.lens == CameraLens.back
+        ? CameraLens.front
+        : CameraLens.back;
+    emit(state.copyWith(lens: next));
   }
 
   Future<void> _onRequest(CameraEvent event, Emitter<CameraState> emit) async {

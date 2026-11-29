@@ -18,7 +18,7 @@ La `Project URL` y la `publishable key` de Supabase están en `lib/main.dart`.
 
 ### Requisitos
 
-- **Android o iOS** (dispositivo real o emulador) con algunas fotos en la galería. Los flujos de galería, importación y análisis solo funcionan en móvil: en web y escritorio no hay permiso de fotos y la app lo avisa.
+- **Android o iOS** (dispositivo real o emulador) con algunas fotos en la galería. Los flujos de galería, importación, análisis y cámara solo funcionan en móvil: en web y escritorio no hay permiso de fotos ni de cámara y la app lo avisa. Para la cámara conviene un dispositivo real; el emulador muestra una imagen de prueba.
 - Para que el análisis muestre datos de factura, conviene tener en la galería al menos **una foto de un recibo o factura** con el total visible, además de fotos de comida, lugares, mascotas, etc.
 - Conexión a internet (Supabase y la IA corren en la nube; el proyecto ya está desplegado, no hay que configurar nada).
 
@@ -40,10 +40,11 @@ Para crear una cuenta propia: **Regístrate** → llena los dos pasos (la contra
 4. En el detalle cambia la categoría o el monto y toca **Hecho**; al volver a abrir la foto se ve lo corregido.
 5. Toma o descarga una foto nueva en el teléfono y vuelve a la app: aparece *«Analizando N fotos nuevas…»* y luego *«N nuevas fotos analizadas.»*. Toca **Revisar etiquetas** para ver las fotos pendientes de revisión con sus etiquetas.
 6. Botón **Buscar con IA** → escribe *«factura del café»* y envía: ves *«Pensando…»* y luego las fotos que coinciden. Abre una con un toque. Prueba **+** (nueva conversación) y el botón de conversaciones (panel *«Búsquedas»*) para abrir o eliminar las anteriores.
-7. Ícono de persona → **Mi perfil** → **Cerrar sesión**.
-8. Con una **cuenta nueva** (sin fotos): **Permitir acceso a la galería** → **Permitir** en la ventana de la app y en la del sistema → **Analizando** muestra el progreso de importación y análisis → al llegar al 100 % abre **Recuerdos**.
+7. Botón de **cámara** (junto a **Buscar con IA**) → **Permitir** → la vista previa en vivo con el marco de enfoque. Prueba **Cambiar cámara** y cierra con la **X** o con el botón de volver del dispositivo.
+8. Ícono de persona → **Mi perfil** → **Cerrar sesión**.
+9. Con una **cuenta nueva** (sin fotos): **Permitir acceso a la galería** → **Permitir** en la ventana de la app y en la del sistema → **Analizando** muestra el progreso de importación y análisis → al llegar al 100 % abre **Recuerdos**.
 
-Para probar errores: activa el modo avión en cualquier pantalla (aparece *«Sin conexión»*, y Analizando espera y sigue solo al volver la red), o niega el permiso de fotos en el paso 8 (aparece el mensaje y, si queda bloqueado, **Abrir ajustes**).
+Para probar errores: activa el modo avión en cualquier pantalla (aparece *«Sin conexión»*, y Analizando espera y sigue solo al volver la red), o niega el permiso de fotos en el paso 9 (aparece el mensaje y, si queda bloqueado, **Abrir ajustes**). Para la cámara, niega el permiso en el paso 7 (aparece *«Memory Lens necesita la cámara para tomar fotos»*; niégalo dos veces en Android para que quede bloqueado y aparezca **Abrir ajustes**).
 
 ## Cómo navegar la app
 
@@ -52,8 +53,9 @@ La app tiene **un solo tipo de usuario**: la persona dueña de la galería.
 ```text
 Bienvenida ──► Registro (paso 1 → paso 2) ──► Confirma tu correo ──► Iniciar sesión ──► Recuerdos ──► Analizando
      │                                                                    ▲                │
-     └──────────────── Continuar con correo electrónico ─────────────────┘                ▼
-     ▲                                                                                 Mi perfil
+     └──────────────── Continuar con correo electrónico ─────────────────┘                ├──► Cámara
+     ▲                                                                                     ▼
+     │                                                                                 Mi perfil
      └─────────────────────────────── Cerrar sesión ◄────────────────────────────────────┘
 ```
 
@@ -96,7 +98,7 @@ Escribe correo y contraseña y toca **Entrar**. Si todo va bien se abre **Recuer
 
 ### 5. Recuerdos
 
-Es la pantalla principal. Arriba a la derecha el icono de persona abre **Mi perfil**, y el botón flotante **Buscar con IA** abre el [chat de búsqueda](#9-búsqueda-con-ia-chat) en su conversación más reciente (HU-13 solo está hecha a medias: falta el botón de la cámara). La cuadrícula deja espacio debajo de la última fila para que el botón no la tape.
+Es la pantalla principal. Arriba a la derecha el icono de persona abre **Mi perfil**. Abajo a la derecha hay dos botones flotantes (HU-13): el de **cámara** (*«Abrir cámara»*) abre la [cámara](#11-cámara), y **Buscar con IA** abre el [chat de búsqueda](#9-búsqueda-con-ia-chat) en su conversación más reciente. Los botones quedan visibles al desplazarse, y la cuadrícula deja espacio debajo de la última fila para que no la tapen.
 
 - **Sin fotos todavía:** muestra *«Sin conectar»*, el contador *«0 fotos»*, *«Aún no tienes recuerdos»* y el botón **Permitir acceso a la galería**. Si la persona ya tiene fotos guardadas, esta invitación no aparece.
 - **Línea de tiempo (HU-12):** las fotos ya analizadas se ven en una cuadrícula de 3 columnas con miniaturas cuadradas, agrupadas por el día en que se tomaron (`fecha_captura`, no la fecha de importación): *«Hoy»*, *«Ayer»* y luego fechas como *«15 jun 2024»*, del día más reciente al más antiguo, y dentro de cada día de la más reciente a la más antigua. Las fotos sin fecha van al final en *«Sin fecha»*. Bajo el título *«Recuerdos»* aparece el mes de la foto más reciente (*«Junio 2024»*), y a la derecha el total de fotos analizadas (*«128 fotos»*, *«1 foto»*), que se actualiza cuando termina el análisis de fotos nuevas.
@@ -191,6 +193,22 @@ Se abre con **Revisar etiquetas** desde el aviso de Recuerdos (`/revisar-etiquet
 - **Botones:** **Confirmar todo y salir** queda fijo abajo mientras la lista se desplaza. Por ahora solo regresa a Recuerdos: marcar las fotos como revisadas llega con HU-19. El botón de volver también regresa a Recuerdos.
 - Sin fotos pendientes se muestra *«No hay fotos por revisar»* con **Volver a Recuerdos**, en vez de una lista vacía. Si la carga falla aparece **Reintentar**.
 
+### 11. Cámara
+
+Se abre a pantalla completa con el botón de cámara de Recuerdos (`/camara`).
+
+- **Permiso (HU-31, HU-34):** la primera vez la app pide el permiso de cámara del sistema. Mientras lo espera se ve un indicador de carga, nunca una pantalla negra.
+  - **Si se niega:** aparece *«Memory Lens necesita la cámara para tomar fotos»* con **Permitir cámara**, para volver a pedirlo, y **Volver al inicio**.
+  - **Si queda bloqueado** (el sistema ya no vuelve a preguntar): el mismo mensaje trae **Abrir ajustes** en lugar de **Permitir cámara**. Al volver de los ajustes con el permiso activado, la vista previa aparece sola, sin reiniciar la app. Al volver a la app, el permiso solo se vuelve a leer para pasar a concedido: en Android el diálogo del sistema también pausa y reanuda la app, y una consulta simple no distingue un permiso bloqueado de uno negado.
+  - En iOS, cambiar el permiso de cámara en Ajustes hace que el sistema cierre la app. Al volver a abrirla y entrar a la cámara se ve la vista previa.
+- **Vista previa (HU-31):** la imagen en vivo de la **cámara trasera**, recortada para llenar la pantalla. Encima se ven un **marco de enfoque** centrado y un degradado oscuro arriba y abajo para que los controles se lean bien. Los controles aparecen solo cuando la imagen ya está en vivo.
+  - **Barra superior:** **X** (*«Cerrar cámara»*), el indicador **AUTO** y **Cambiar cámara**, que alterna entre la trasera y la delantera. Si el dispositivo tiene una sola cámara, sigue usando esa.
+  - **Barra inferior:** el acceso a la galería (*«Ir a la galería»*), que lleva a Recuerdos, y el **obturador**, que por ahora no captura nada: tomar la foto llega con HU-32, y guardarla y analizarla con HU-33.
+- **Cerrar:** la **X** y el botón de volver del dispositivo cierran la cámara y vuelven a Recuerdos. Si la cámara se abrió como única pantalla, abren Recuerdos en vez de salir de la app.
+- **La cámara se libera** cuando la app pasa a segundo plano y se vuelve a abrir al regresar. Si no se puede abrir, se ve *«No se pudo abrir la cámara.»* con **Reintentar** y **Volver al inicio**.
+
+El permiso se pide con `permission_handler`, aislado en `CameraPermissionDataSource`: en Android `CAMERA` y en iOS `NSCameraUsageDescription`. La vista previa usa el paquete `camera`, sin audio.
+
 ## Errores y falta de conexión
 
 - **Sin conexión:** si el dispositivo pierde la red aparece la franja *«Sin conexión»* arriba de cualquier pantalla y desaparece sola al reconectar. Solo detecta si hay red en el dispositivo; si hay wifi pero no hay internet, la pantalla que falle muestra el mensaje de conexión.
@@ -267,6 +285,10 @@ lib/
     gallery_access/
       domain/            estado del permiso (concedido, negado, bloqueado), contrato y casos de uso para pedirlo, revisarlo y abrir ajustes
       data/              permission_handler y device_info_plus detrás de un data source
+    camera_access/
+      domain/            estado del permiso de cámara (concedido, negado, bloqueado), contrato y casos de uso para pedirlo, revisarlo y abrir ajustes
+      data/              permission_handler detrás de un data source
+    camera/ui/           CameraBloc (permiso y cámara trasera o delantera), pantalla de cámara, vista previa en vivo, marco, barras y aviso de permiso negado
     memories/
       domain/            línea de tiempo (grupos por día), conteos y caso de uso para cargar las fotos analizadas por páginas
       data/              fotos analizadas de la tabla `foto` con miniaturas firmadas
@@ -303,3 +325,5 @@ lib/
 `flutter test` comprueba la navegación de la pantalla inicial, las validaciones del formulario, que el registro guarda el perfil y los intereses, los mensajes de error y de falta de conexión, que los formularios conservan lo escrito tras un fallo, y el registro de errores con su pantalla y acción. También prueba el flujo de la galería: la ventana propia, que sin ella no se pide el permiso del sistema, el permiso negado y el bloqueado con **Abrir ajustes**, y que Recuerdos no muestra la invitación si ya hay fotos. Y prueba la importación: que sube todo con su fecha, que no resube las ya importadas, que guarda el total antes de subir, que continúa tras perder la conexión sin repetir subidas, que omite las fotos ilegibles, que Analizando muestra cada estado y que Recuerdos retoma una importación a medias. Un test revisa que el código del feature nunca llame a lo que escribe o borra en la galería.
 
 Y prueba el chat de búsqueda: que la pregunta se envía con el botón y con Enter y no se envían textos vacíos, que *«Pensando…»* dura hasta la respuesta y bloquea un segundo envío, que cada mensaje se guarda en orden con sus fotos y que si el guardado falla se conserva y se reintenta, que una conversación nueva vacía no llega al historial, y que el panel lista, abre y elimina conversaciones (incluida la abierta).
+
+Y prueba la cámara: que el botón de Recuerdos la abre y no tapa la cuadrícula, que el permiso negado muestra el mensaje sin **Abrir ajustes** y el bloqueado sí, que **Volver al inicio**, la **X** y el botón de volver regresan a Recuerdos, que al volver de los ajustes con el permiso activado aparece la vista previa, que arranca con la cámara trasera y alterna con la delantera, y que se ven el marco y las dos barras.

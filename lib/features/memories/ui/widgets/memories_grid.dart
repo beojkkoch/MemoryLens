@@ -79,7 +79,7 @@ class MemoriesGrid extends StatelessWidget {
                 ),
               ),
             ),
-          // Room under the last row for the «Buscar con IA» button.
+          // Room under the last row for the floating buttons (HU-13).
           const SliverToBoxAdapter(child: SizedBox(height: 88)),
         ],
       ),

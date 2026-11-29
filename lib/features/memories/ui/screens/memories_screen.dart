@@ -85,12 +85,6 @@ class _MemoriesScreenState extends State<MemoriesScreen>
               title: 'Recuerdos',
               subtitle: newest == null ? null : MemoryDates.monthLabel(newest),
               actions: [
-                // Temporary entry point: HU-13 moves it to a floating button.
-                IconButton(
-                  icon: const Icon(Icons.photo_camera_outlined),
-                  tooltip: 'Abrir cámara',
-                  onPressed: () => Navigator.pushNamed(context, '/camara'),
-                ),
                 IconButton(
                   icon: const Icon(Icons.person_outline),
                   tooltip: 'Mi perfil',
@@ -99,13 +93,8 @@ class _MemoriesScreenState extends State<MemoriesScreen>
               ],
             ),
             body: _body(context, state),
-            // Opens the chat on its latest conversation (HU-13, HU-20).
             floatingActionButton: state.status == MemoriesStatus.ready
-                ? FloatingActionButton.extended(
-                    onPressed: () => Navigator.pushNamed(context, '/chat'),
-                    icon: const Icon(Icons.auto_awesome),
-                    label: const Text('Buscar con IA'),
-                  )
+                ? const _HomeActions()
                 : null,
             bottomNavigationBar: showConnect
                 ? _ConnectBar(
@@ -201,6 +190,36 @@ class _EmptyBody extends StatelessWidget {
           const SizedBox(height: 16),
           ErrorMessage(message: state.errorMessage!),
         ],
+      ],
+    );
+  }
+}
+
+/// The two floating buttons of the home (HU-13): the camera (HU-31) and the
+/// chat on its latest conversation (HU-20).
+class _HomeActions extends StatelessWidget {
+  const _HomeActions();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FloatingActionButton(
+          heroTag: 'camera',
+          tooltip: 'Abrir cámara',
+          backgroundColor: AppColors.background,
+          foregroundColor: AppColors.primary,
+          onPressed: () => Navigator.pushNamed(context, '/camara'),
+          child: const Icon(Icons.photo_camera_outlined),
+        ),
+        const SizedBox(width: 12),
+        FloatingActionButton.extended(
+          heroTag: 'chat',
+          onPressed: () => Navigator.pushNamed(context, '/chat'),
+          icon: const Icon(Icons.auto_awesome),
+          label: const Text('Buscar con IA'),
+        ),
       ],
     );
   }

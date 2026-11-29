@@ -32,3 +32,11 @@ class CameraResumed extends CameraEvent {
     return 'CameraResumed()';
   }
 }
+
+/// The person pressed the button that swaps the back and front cameras.
+class CameraLensSwitched extends CameraEvent {
+  @override
+  String toString() {
+    return 'CameraLensSwitched()';
+  }
+}
